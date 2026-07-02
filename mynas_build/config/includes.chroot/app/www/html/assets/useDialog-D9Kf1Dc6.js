@@ -1,0 +1,1 @@
+import{t as e}from"./useDialog-CPMwtcZB.js";export{e as confirm};

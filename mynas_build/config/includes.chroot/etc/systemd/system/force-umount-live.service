@@ -1,0 +1,12 @@
+[Unit]
+Description=Force umount /run/live/medium before shutdown
+DefaultDependencies=no
+Before=umount.target shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/umount -lf /run/live/medium
+RemainAfterExit=yes
+
+[Install]
+WantedBy=umount.target

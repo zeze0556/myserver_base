@@ -35,5 +35,6 @@ build:
        --debootstrap-options "--variant=minbase --include=apt-utils,ca-certificates,gnupg2" \
        --apt-indices false --apt-recommends false --firmware-chroot false \
        --debug
-	lb build --debug > a.log 2>&1
+	#TMPDIR=$PWD 
+	lb build --debug #> a.log 2>&1
 	sync

@@ -1,5 +1,5 @@
 #!/bin/bash
-#set -x
+set -x
 source /root/.bashrc
 default=${1:-"init_cron"}
 
@@ -11,5 +11,13 @@ function init_cron() {
     tail -f /dev/null
 }
 
+function start_sshd() {
+    mkdir -p /run/sshd
+	/usr/sbin/sshd -D -e -f /etc/ssh/sshd_config -h /etc/ssh/ssh_host_ed25519_key
+#	/usr/sbin/sshd -D &
+}
+
+start_sshd &
 $default
+
 

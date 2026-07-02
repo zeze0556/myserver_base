@@ -1,6 +1,6 @@
 #!/bin/bash
 # 设置你要监控的 kernel 版本（例如：6.5-rc4）
-#set -x
+set -x
 #exit 0
 WATCH_VERSION=${1:-"6.15"}
 HOOK=${2:-"compile_kernel"}

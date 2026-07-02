@@ -54,6 +54,10 @@ thin-provisioning-tools
 fio
 e2fsprogs
 dkms
+mdadm
+lsscsi
+sg3-utils
+fancontrol
 #libaio1t64
 libvirglrenderer1
 qemu-system-modules-opengl

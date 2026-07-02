@@ -28,12 +28,17 @@ function install() {
             libdw-dev  libunwind-dev  libslang2-dev libperl-dev systemtap-sdt-dev \
             python3-dev libpfm4-dev libtraceevent-dev liburcu-dev \
             jq dh-dkms dh-cargo lld rustc rust-src bindgen rustfmt rust-clippy \
+	    openssh-server
 
             echo "over install"
 }
 
 function install_rustup() {
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path
+    rustup component add rust-src
+    rustup component add rustfmt
+    rustup component add clippy
+    . "$HOME/.cargo/env"
     #curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -y
 }
 

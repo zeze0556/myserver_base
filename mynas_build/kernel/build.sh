@@ -113,7 +113,7 @@ function build_tools() {
     rm -rf *
     git reset --hard
     #rm -rf .cargo
-    #git apply ../fix_completions.patch
+    git apply ../fix_rust.patch
     /usr/share/cargo/bin/cargo vendor
     cat > debian/not-installed << EOF
 usr/sbin/fsck.fuse.bcachefs
@@ -152,6 +152,7 @@ function clean() {
 function copy_deb() {
     #rm -rf *.deb
     #build
+    set -x
     img=$(awk '{print $1}' $bcachefs_dir/debian/image.files)
     header=$(awk '{print $1}' $bcachefs_dir/debian/headers.files)
     libc=$(awk '{print $1}' $bcachefs_dir/debian/libc-dev.files)
