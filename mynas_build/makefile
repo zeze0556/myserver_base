@@ -3,7 +3,7 @@ MIRROR=https://mirrors.ustc.edu.cn/debian/
 CODENAME=trixie
 #KERNEL_VER=$(cat $CURDIR/.kernel_version)
 BOOT="boot=live toram components persistence persistence-label=mynas quiet splash pci=noaer pcie_aspm=off"
-include ./kernel/bcachefs/debian/rules.vars
+include ./kernel/linux/debian/rules.vars
 
 #KERNEL_VER=6.15.0-rc5
 ifeq ($(origin KERNELRELEASE),undefined)
@@ -36,5 +36,5 @@ build:
        --apt-indices false --apt-recommends false --firmware-chroot false \
        --debug
 	#TMPDIR=$PWD 
-	lb build --debug #> a.log 2>&1
+	lb build --debug > a.log 2>&1
 	sync

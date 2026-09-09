@@ -1,0 +1,1 @@
+import{Gn as e,Wn as t}from"./monaco-editor-Btz4Nq2I.js";export{t as conf,e as language};

@@ -33,12 +33,20 @@
 
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="./vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <!-- 禁止双指缩放 -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>web-desktop-demo</title>
     <!-- json-editor (本地 CDN) -->
     <script src="./js/jsoneditor.js"></script>
-    <script type="module" crossorigin src="./assets/index-D9HNvhq7.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-CKka_2jD.css">
+    <script type="module" crossorigin src="./assets/index-Dm18P9oO.js"></script>
+    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-Cj0C9Eap.js">
+    <link rel="modulepreload" crossorigin href="./assets/monaco-editor-Btz4Nq2I.js">
+    <link rel="modulepreload" crossorigin href="./assets/vendor-BA0NKxK2.js">
+    <link rel="stylesheet" crossorigin href="./assets/monaco-editor-YrDsL7FL.css">
+    <link rel="stylesheet" crossorigin href="./assets/index-1kI4NSbn.css">
   </head>
   <body>
     <div id="app"></div>

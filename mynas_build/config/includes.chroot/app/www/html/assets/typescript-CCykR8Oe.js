@@ -1,1 +1,0 @@
-import"./editor.api2-DFqRZOnS.js";import{n as e,t}from"./typescript-DScrKQbp.js";export{t as conf,e as language};

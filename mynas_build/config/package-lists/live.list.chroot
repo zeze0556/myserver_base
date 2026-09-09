@@ -32,7 +32,8 @@ ntpsec
 bridge-utils
 pciutils
 rsync
-vim
+# 使用nvim替换
+#vim
 dstat
 ethtool
 dnsutils
@@ -42,7 +43,8 @@ lsof
 smartmontools
 xorg
 websockify
-novnc
+# 引入了node.js, 放弃
+#novnc
 lsb-release
 libxml2-utils
 lvm2
@@ -53,7 +55,8 @@ lm-sensors
 thin-provisioning-tools
 fio
 e2fsprogs
-dkms
+# 会引入大量的开发文件，放弃
+#dkms
 mdadm
 lsscsi
 sg3-utils
@@ -62,3 +65,8 @@ fancontrol
 libvirglrenderer1
 qemu-system-modules-opengl
 qemu-system-modules-spice
+lazygit
+fzf
+ripgrep
+ipmiutil
+ipmitool
