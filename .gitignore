@@ -1,4 +1,4 @@
-mynas_build/kernel/bcachefs/
+mynas_build/kernel/linux/
 mynas_build/config/binary
 mynas_build/config/chroot
 mynas_build/config/packages.choot/
