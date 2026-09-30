@@ -1,1 +1,0 @@
-import{Jt as e,Yt as t}from"./monaco-editor-Btz4Nq2I.js";export{e as conf,t as language};
