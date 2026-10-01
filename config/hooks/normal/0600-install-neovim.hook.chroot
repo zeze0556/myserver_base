@@ -1,0 +1,110 @@
+#!/bin/bash
+set -euo pipefail
+
+# ============================================================
+# Install Neovim (Stable) to /opt/nvim
+#
+# Repository: https://github.com/neovim/neovim
+# Install location: /opt/nvim
+# Binary: /usr/local/bin/nvim
+# ============================================================
+
+REPO="neovim/neovim"
+INSTALL_DIR="/opt/nvim"
+BIN_LINK="/usr/local/bin/nvim"
+
+log() {
+    echo "==> $*"
+}
+
+die() {
+    echo "ERROR: $*" >&2
+    exit 1
+}
+
+# Dependency check
+command -v curl >/dev/null 2>&1 || die "curl is required"
+command -v tar >/dev/null 2>&1 || die "tar is required"
+
+log "Installing Neovim..."
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# Fetch latest release JSON
+VERSION_URL="https://api.github.com/repos/${REPO}/releases/latest"
+VERSION_FILE="$TMP_DIR/version.json"
+
+max_retries=5
+retry_count=0
+while [ $retry_count -lt $max_retries ]; do
+    if curl -fsSL -H "Accept: application/vnd.github+json" "$VERSION_URL" -o "$VERSION_FILE"; then
+        break
+    fi
+    retry_count=$((retry_count + 1))
+    sleep 5
+done
+
+if [ ! -s "$VERSION_FILE" ]; then
+    die "Failed to fetch Neovim release information"
+fi
+
+# Extract tag_name
+LATEST_VERSION=$(sed -n 's/.*"tag_name":\s*"\([^"]*\)".*/\1/p' "$VERSION_FILE" | head -n 1)
+if [ -z "$LATEST_VERSION" ]; then
+    LATEST_VERSION=$(grep -oP '"tag_name":\s*"\K[^"]+' "$VERSION_FILE" | head -n 1)
+fi
+
+if [ -z "$LATEST_VERSION" ]; then
+    die "Unable to determine latest Neovim version"
+fi
+
+log "Latest version: ${LATEST_VERSION}"
+
+# Detect Architecture
+case "$(uname -m)" in
+    x86_64|amd64) ARCH="x86_64" ;;
+    aarch64|arm64) ARCH="arm64" ;;
+    *) die "Unsupported architecture: $(uname -m)" ;;
+esac
+
+# Construct tarball name (Neovim release naming: nvim-linux64.tar.gz)
+# Note: Neovim's releases use simplified names for the prebuilt binaries
+if [ "$ARCH" = "x86_64" ]; then
+    TARBALL="nvim-linux64.tar.gz"
+else
+    TARBALL="nvim-linux-arm64.tar.gz"
+fi
+DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${LATEST_VERSION}/${TARBALL}"
+DOWNLOAD_FILE="$TMP_DIR/${TARBALL}"
+
+# Download with retry
+retry_count=0
+while [ $retry_count -lt $max_retries ]; do
+    if curl -fsSL "$DOWNLOAD_URL" -o "$DOWNLOAD_FILE"; then
+        break
+    fi
+    retry_count=$((retry_count + 1))
+    sleep 5
+done
+
+if [ ! -f "$DOWNLOAD_FILE" ]; then
+    die "Failed to download Neovim tarball from ${DOWNLOAD_URL}"
+fi
+
+# Extract and Install
+log "Extracting and installing to ${INSTALL_DIR}..."
+rm -rf "$INSTALL_DIR"
+tar -xzf "$DOWNLOAD_FILE" -C "$TMP_DIR"
+# Neovim extracts into a 'nvim-linux64' (or similar) folder
+EXTRACTED_DIR=$(ls -d "$TMP_DIR"/nvim-* 2>/dev/null | head -1)
+if [ -z "$EXTRACTED_DIR" ]; then
+    die "Neovim extracted directory not found"
+fi
+
+mv "$EXTRACTED_DIR" "$INSTALL_DIR"
+
+# Link binary
+ln -sf "${INSTALL_DIR}/bin/nvim" "$BIN_LINK"
+
+log "Neovim installation complete!"

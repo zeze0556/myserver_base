@@ -1,0 +1,35 @@
+#!/bin/bash
+set -x
+echo "[HOOK] 重新生成 bcachefs 模块依赖映射..."
+
+# 获取内核版本
+KERNEL_VERSION=$(ls /usr/lib/modules/ | head -1)
+
+if [ -n "$KERNEL_VERSION" ]; then
+    # depmod -a 扫描所有 .ko 文件并构建 modules.dep/modules.symbols
+    # 确保 bcachefs.ko 的依赖关系被正确注册
+    depmod -a -b / "$KERNEL_VERSION"
+    
+    # 验证 bcachefs 的依赖已正确注册
+    echo "[HOOK] modules.dep 中 bcachefs 的依赖:"
+    grep "bcachefs" "/usr/lib/modules/${KERNEL_VERSION}/modules.dep" || echo "[WARN] bcachefs 未出现在 modules.dep 中"
+    
+    # 验证依赖模块都在
+    echo "[HOOK] 验证关键依赖模块存在:"
+    for mod in libchacha libpoly1305 lz4_compress lz4hc_compress xor; do
+        if [ -f "/usr/lib/modules/${KERNEL_VERSION}/kernel/lib/crypto/lib${mod}.ko.zst" ]; then
+            echo "  ✓ lib${mod}"
+        elif [ -f "/usr/lib/modules/${KERNEL_VERSION}/kernel/lib/${mod}/${mod}.ko.zst" ]; then
+            echo "  ✓ ${mod}"
+        elif [ -f "/usr/lib/modules/${KERNEL_VERSION}/kernel/crypto/${mod}.ko.zst" ]; then
+            echo "  ✓ crypto/${mod}"
+        else
+            echo "  ✗ ${mod} NOT FOUND!"
+        fi
+    done
+else
+    echo "[ERROR] 未找到内核模块目录"
+    exit 1
+fi
+
+echo "[HOOK] bcachefs 模块依赖映射完成"

@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+
+# ============================================================
+# Install ble.sh (Bash Line Editor) - nightly build
+#
+# Repository: https://github.com/akinomyoga/ble.sh
+# Source: https://github.com/akinomyoga/ble.sh/releases/download/nightly/ble-nightly.tar.xz
+# Install location: /opt/ble.sh
+# Source in bashrc: source -- /opt/ble.sh/blesh/ble.sh
+# ============================================================
+
+INSTALL_TARBALL="https://github.com/akinomyoga/ble.sh/releases/download/nightly/ble-nightly.tar.xz"
+INSTALL_DIR="/opt/ble.sh"
+BASHRC="/etc/bash.bashrc"
+
+log() {
+    echo "==> $*"
+}
+
+die() {
+    echo "ERROR: $*" >&2
+    exit 1
+}
+
+# Dependency check
+command -v curl >/dev/null 2>&1 || die "curl is required"
+command -v tar >/dev/null 2>&1 || die "tar is required"
+command -v xz >/dev/null 2>&1 || die "xz-utils is required"
+
+log "Installing ble.sh (nightly) to ${INSTALL_DIR}..."
+
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+DOWNLOAD_FILE="$TMP_DIR/ble-nightly.tar.xz"
+
+# Download with retry
+max_retries=5
+retry_count=0
+while [ $retry_count -lt $max_retries ]; do
+    if curl -LfsSL "$INSTALL_TARBALL" -o "$DOWNLOAD_FILE"; then
+        break
+    fi
+    retry_count=$((retry_count + 1))
+    sleep 5
+done
+
+if [ ! -f "$DOWNLOAD_FILE" ]; then
+    die "Failed to download ble.sh nightly tarball from ${INSTALL_TARBALL}"
+fi
+
+log "Downloaded ($(stat -c%s "$DOWNLOAD_FILE") bytes)"
+
+# Extract
+log "Extracting tarball..."
+tar -xJf "$DOWNLOAD_FILE" -C "$TMP_DIR"
+
+# Find extracted directory
+EXTRACTED_DIR=$(ls -d "$TMP_DIR"/ble-* 2>/dev/null | head -1)
+if [ -z "$EXTRACTED_DIR" ]; then
+    die "Extracted directory not found"
+fi
+log "Found extracted dir: ${EXTRACTED_DIR}"
+
+# Install to /opt/ble.sh using official installer
+log "Running official installer to ${INSTALL_DIR}..."
+bash "${EXTRACTED_DIR}/ble.sh" --install "${INSTALL_DIR}"
+
+# Verify installation
+if [ ! -f "${INSTALL_DIR}/blesh/ble.sh" ]; then
+    die "Installation verification failed - blesh/ble.sh not found at ${INSTALL_DIR}/"
+fi
+
+log "Installation verified at ${INSTALL_DIR}/blesh/ble.sh"
+
+# Configure /etc/bash.bashrc
+if ! grep -q "source -- ${INSTALL_DIR}/blesh/ble.sh" "$BASHRC" 2>/dev/null; then
+    log "Adding ble.sh to ${BASHRC}..."
+    cat >> "$BASHRC" << 'BLE_EOF'
+
+# ============================================================
+# ble.sh - Bash Line Editor (nightly)
+# ============================================================
+source -- /opt/ble.sh/blesh/ble.sh
+BLE_EOF
+else
+    log "ble.sh already configured in ${BASHRC}"
+fi
+
+log "ble.sh nightly installation complete!"
