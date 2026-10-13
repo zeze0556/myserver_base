@@ -70,3 +70,6 @@ fzf
 ripgrep
 ipmiutil
 ipmitool
+#isolinux
+#syslinux-common
+#xorriso

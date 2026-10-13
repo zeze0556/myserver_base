@@ -1,0 +1,75 @@
+#!/bin/sh
+
+# 0099-persistence-fsck.hook.chroot
+# 在 live-boot 的 mount_persistence_media() 函数中注入 fsck 检查
+# 在挂载 persistence 分区之前先进行文件系统检查
+#
+# 支持的文件系统：ext4, ext3, ext2, xfs, bcachefs
+#
+# 内核命令行参数控制行为：
+#   persistence-fsck=off        - 完全禁用 fsck
+#   persistence-fsck=readonly   - 只读检查（不自动修复）
+#   persistence-fsck=force      - 强制 fsck（即使文件系统标记为干净）
+#   persistence-fsck=auto       - 默认行为：自动修复严重错误（fsck -p）
+
+# 确保只在 chroot 环境中运行
+if [ ! -d /usr/lib/live ]; then
+    exit 0
+fi
+
+# 检查 live-boot 的 misc-helpers 是否存在
+MISC_HELPERS="/usr/lib/live/boot/9990-misc-helpers.sh"
+if [ ! -f "${MISC_HELPERS}" ]; then
+    log_warning_msg "9990-misc-helpers.sh not found, skipping persistence-fsck hook"
+    exit 0
+fi
+
+# 备份原始文件（防止重复应用）
+if [ ! -f "${MISC_HELPERS}.bak" ]; then
+    cp "${MISC_HELPERS}" "${MISC_HELPERS}.bak"
+fi
+
+# 检查是否已经打过补丁
+if grep -q "persistence-fsck-hook-injected" "${MISC_HELPERS}" 2>/dev/null; then
+    log_warning_msg "persistence-fsck hook already applied, skipping"
+    exit 0
+fi
+
+log_begin_msg "Applying persistence fsck hook to live-boot"
+
+# 使用 sed 在 mount 调用之前插入 fsck 检查
+# 匹配 mount_persistence_media() 函数中的 mount 调用行
+sed -i '/if mount -t "${fstype}" -o "${mount_opts}" "${device}" "${backing}" >\/dev\/null 2>\&1/i\
+\		# persistence-fsck-hook-injected: 在 mount 之前进行 fsck 检查\
+\		if [ -z "${PERSISTENCE_FSK_OFF}" ]; then\
+\			fsck_result=0\
+\			case "${fstype}" in\
+\				ext2|ext3|ext4)\
+\					if [ "${PERSISTENCE_FSK_FORCE}" = "force" ]; then\
+\						fsck -f -y "${device}" >\/dev\/null 2>\&1 || fsck_result=$?\
+\					elif [ "${PERSISTENCE_FSK_READONLY}" = "readonly" ]; then\
+\						fsck -n "${device}" >\/dev\/null 2>\&1 || fsck_result=$?\
+\					else\
+\						fsck -p "${device}" >\/dev\/null 2>\&1 || fsck_result=$?\
+\					fi\
+\					;;\
+\				xfs)\
+\					if [ "${PERSISTENCE_FSK_FORCE}" = "force" ]; then\
+\						xfs_repair -n "${device}" >\/dev\/null 2>\&1 || fsck_result=$?\
+\					fi\
+\					;;\
+\				bcachefs)\
+\					if command -v bcachefs >\/dev\/null 2>\&1; then\
+\						bcachefs check "${device}" >\/dev\/null 2>\&1 || fsck_result=$?\
+\					fi\
+\					;;\
+\			esac\
+\			if [ "${fsck_result}" -ne 0 ] && [ "${PERSISTENCE_FSK_FORCE}" != "force" ]; then\
+\				log_warning_msg "fsck failed on ${device} (result=${fsck_result}), attempting read-only mount"\
+\				mount_opts="ro,noatime"\
+\			fi\
+\		fi\
+' "${MISC_HELPERS}"
+
+log_end_msg
+log_success_msg "persistence fsck hook applied successfully"

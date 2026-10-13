@@ -1,4 +1,5 @@
 #!/bin/bash
+set -o pipefail
 set -x
 cmd=${1:-"build"}
 CURDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -131,7 +132,7 @@ EOF
 MODULE_LICENSE("GPL");
 EOF
 
-    make M=/tmp/virtual-module modules LLVM=1 LOCALVERSION=$LOCALVERSION
+    #make M=/tmp/virtual-module modules LLVM=1 LOCALVERSION=$LOCALVERSION
     make M=lib/crc modules LLVM=1 LOCALVERSION=$LOCALVERSION
     make M=lib/raid6 modules LLVM=1 LOCALVERSION=$LOCALVERSION
     make M=lib/lz4 modules LLVM=1 LOCALVERSION=$LOCALVERSION
@@ -308,6 +309,7 @@ function copy_deb() {
     cp -rf bcachefs-tools_*_amd64.deb ../config/packages.chroot/
     mkdir -p ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf bcachefs.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
+    cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
     #bcachefs-kernel-dkms_*_amd64.deb

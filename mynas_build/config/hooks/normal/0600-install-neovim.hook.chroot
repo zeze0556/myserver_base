@@ -35,7 +35,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 VERSION_URL="https://api.github.com/repos/${REPO}/releases/latest"
 VERSION_FILE="$TMP_DIR/version.json"
 
-max_retries=5
+max_retries=10
 retry_count=0
 while [ $retry_count -lt $max_retries ]; do
     if curl -fsSL -H "Accept: application/vnd.github+json" "$VERSION_URL" -o "$VERSION_FILE"; then
@@ -106,5 +106,7 @@ mv "$EXTRACTED_DIR" "$INSTALL_DIR"
 
 # Link binary
 ln -sf "${INSTALL_DIR}/bin/nvim" "$BIN_LINK"
+ln -sf "${INSTALL_DIR}/bin/nvim" "/usr/bin/vi"
+ln -sf "${INSTALL_DIR}/bin/nvim" "/usr/bin/vim"
 
 log "Neovim installation complete!"

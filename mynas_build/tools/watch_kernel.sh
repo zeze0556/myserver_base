@@ -40,10 +40,16 @@ release_lock() {
 
 # --- Timeout wrapper ---
 run_with_timeout() {
-    local timeout="$1"
+    local timeout_val="$1"
     shift
-    if ! timeout "$timeout" "$@"; then
-        echo "⏱️  Command timed out after ${timeout}s: $*" >> "$BASEDIR/watch.log"
+    local func_name="$1"
+    shift
+    # Export function and required variables for child bash process
+    export -f "$func_name"
+    export BASEDIR
+    local args="$*"
+    if ! timeout "$timeout_val" bash -c "$func_name $args"; then
+        echo "⏱️  Command timed out after ${timeout_val}s: $*" >> "$BASEDIR/watch.log"
         return 124  # timeout exit code
     fi
     return $?
@@ -113,18 +119,23 @@ function check_ver() {
                 echo "$(date '+%Y-%m-%d %H:%M:%S') - ✅ New version: $old --> $VER" >> "$BASEDIR/watch.log"
                 
                 # Run compile_kernel + build_iso within timeout
-                run_with_timeout "$TIMEOUT_SECONDS" $HOOK "$VER"
+                #run_with_timeout "$TIMEOUT_SECONDS" $HOOK "$VER"
+                $HOOK "$VER"
                 local compile_status=$?
-                
                 if [ $compile_status -eq 0 ]; then
                     echo "$VER" > "$BASEDIR/.kernel_version"
                     echo "$(date '+%Y-%m-%d %H:%M:%S') - Kernel compiled successfully, starting ISO build..." >> "$BASEDIR/watch.log"
-                    run_with_timeout "$TIMEOUT_SECONDS" build_iso "$VER"
-                    local iso_status=$?
-                    if [ $iso_status -eq 0 ]; then
-                        echo "$(date '+%Y-%m-%d %H:%M:%S') - ISO build succeeded: $VER" >> "$BASEDIR/watch.log"
+                    #run_with_timeout "$TIMEOUT_SECONDS" build_iso "$VER"
+                    if [ ! -f "mynas-$VER-amd64.hybrid.iso" ]; then
+                        build_iso "$VER"
+                        local iso_status=$?
+                        if [ $iso_status -eq 0 ]; then
+                            echo "$(date '+%Y-%m-%d %H:%M:%S') - ISO build succeeded: $VER" >> "$BASEDIR/watch.log"
+                        else
+                            echo "$(date '+%Y-%m-%d %H:%M:%S') - ISO build failed with status $iso_status" >> "$BASEDIR/watch.log"
+                        fi
                     else
-                        echo "$(date '+%Y-%m-%d %H:%M:%S') - ISO build failed with status $iso_status" >> "$BASEDIR/watch.log"
+                        echo "$(date '+%Y-%m-%d %H:%M:%S') - ISO exist : $VER" >> "$BASEDIR/watch.log"
                     fi
                 else
                     echo "$(date '+%Y-%m-%d %H:%M:%S') - Kernel build failed with status $compile_status" >> "$BASEDIR/watch.log"
