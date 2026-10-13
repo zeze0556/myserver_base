@@ -8,6 +8,7 @@ export PATH="/root/.cargo/bin:$PATH"
 
 linux_dir="./linux"
 bcachefs_tools="./bcachefs-tools"
+it87_dir="./it87"
 
 KERNEL_VERSION="v6.18"
 TOOLS_VERSION="master"
@@ -52,6 +53,7 @@ function init_source() {
     try_init_kernel_source
     init_bcachefs_tools_source
     echo "last=$?"
+    init_it87_source
 }
 
 function init_bcachefs_tools_source() {
@@ -66,6 +68,16 @@ function init_bcachefs_tools_source() {
     cd ..
 }
 
+function init_it87_source() {
+    cd $CURDIR
+    if [ ! -d "$it87_dir" ]; then
+        git clone --depth 1 https://github.com/a1wong/it87 "$it87_dir"
+    fi
+    cd "$it87_dir" || return 1
+    git reset --hard
+    git pull origin master
+    cd ..
+}
 function init_kernel_source() {
     cd $CURDIR
     if [ ! -d "$linux_dir" ]; then
@@ -186,6 +198,21 @@ build_module() {
     fi
 }
 
+function build_it87_module() {
+    echo "[步骤 6] 编译 it87 增强版模块..."
+    cd $CURDIR
+    cd $it87_dir
+    make -C $CURDIR/$linux_dir M=$PWD modules LLVM=1 LOCALVERSION=$LOCALVERSION 2>/dev/null
+    if [ -f "it87.ko" ]; then
+        zstd --ultra -22 -o "it87.ko.zst" "it87.ko"
+        cp -rf "it87.ko.zst" $CURDIR/it87.ko.zst
+        cp -rf "it87.ko" $CURDIR/it87.ko
+        echo "  完成: it87.ko.zst"
+    else
+        echo "[错误] it87 模块编译失败"
+        exit 1
+    fi
+}
 function build_tools() {
     cd $CURDIR
     cd $bcachefs_tools
@@ -259,6 +286,7 @@ EOF
 function build() {
     build_kernel
     build_tools
+    build_it87_module
 }
 
 function clean_kernel() {
@@ -309,6 +337,7 @@ function copy_deb() {
     cp -rf bcachefs-tools_*_amd64.deb ../config/packages.chroot/
     mkdir -p ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf bcachefs.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
+    cp -rf it87.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
