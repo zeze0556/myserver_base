@@ -1,5 +1,15 @@
 #!/bin/sh
 
+# Logging helpers: live-boot only defines the log_*_msg functions in the
+# boot context; a .hook.chroot script runs inside the chroot where they
+# are normally absent. Define fallbacks ONLY when missing, so the real
+# helpers are never shadowed.
+if ! type log_begin_msg >/dev/null 2>&1; then
+log_begin_msg() { echo "--> $1"; }
+log_end_msg() { echo "<-- Finished"; }
+log_success_msg() { echo "OK: $1"; }
+log_warning_msg() { echo "WARNING: $1"; }
+fi
 # 0099-persistence-fsck.hook.chroot
 # 在 live-boot 的 mount_persistence_media() 函数中注入 fsck 检查
 # 在挂载 persistence 分区之前先进行文件系统检查

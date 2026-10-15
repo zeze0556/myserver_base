@@ -65,6 +65,10 @@ function init_bcachefs_tools_source() {
     rm -rf *
     git reset --hard
     git pull origin $TOOLS_VERSION
+    # 修复 debian cargo wrapper 与 -q 标志的冲突
+    # wrapper 注入 --verbose，而 -q 是 --quiet 的短标志，cargo 不允许同时使用
+    # patch 移除 -q，让 wrapper 统一控制输出级别
+    #patch -p1 < $CURDIR/fix_cargo_verbose_quiet_conflict.patch
     cd ..
 }
 
@@ -188,6 +192,7 @@ build_module() {
     make -C "$KERNEL_SRC" M=$PWD modules LLVM=1 LOCALVERSION=$LOCALVERSION
 
     if [ -f "src/fs/bcachefs/bcachefs.ko" ]; then
+        rm -rf "src/fs/bcachefs/bcachefs.ko.zst"
         zstd --ultra -22 -o "src/fs/bcachefs/bcachefs.ko.zst" "src/fs/bcachefs/bcachefs.ko"
         cp -rf "src/fs/bcachefs/bcachefs.ko.zst" $CURDIR/bcachefs.ko.zst
         cp -rf "src/fs/bcachefs/bcachefs.ko" $CURDIR/bcachefs.ko
@@ -204,6 +209,7 @@ function build_it87_module() {
     cd $it87_dir
     make -C $CURDIR/$linux_dir M=$PWD modules LLVM=1 LOCALVERSION=$LOCALVERSION 2>/dev/null
     if [ -f "it87.ko" ]; then
+        rm -rf "it87.ko.zst"
         zstd --ultra -22 -o "it87.ko.zst" "it87.ko"
         cp -rf "it87.ko.zst" $CURDIR/it87.ko.zst
         cp -rf "it87.ko" $CURDIR/it87.ko
@@ -221,6 +227,7 @@ function build_tools() {
     rm -rf *
     git reset --hard
     git apply ../fix_rust.patch
+    git apply ../fix_cargo_verbose_quiet_conflict.patch
     # Vendor all dependencies, including the [patch.crates-io] git dependency
     # `fuser` (koverstreet/fuser, branch destroy-before-reply). The Debian cargo
     # wrapper's `prepare-debian vendor` only emits crates-io -> dh-cargo-registry
