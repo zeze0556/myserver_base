@@ -1,5 +1,5 @@
 #!/bin/bash
-set -o pipefail
+#set -euo pipefail
 set -x
 cmd=${1:-"build"}
 CURDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,6 +9,10 @@ export PATH="/root/.cargo/bin:$PATH"
 linux_dir="./linux"
 bcachefs_tools="./bcachefs-tools"
 it87_dir="./it87"
+# NVIDIA 闭源驱动 OOT 内核模块（由 NVIDIA-Linux-*.run 解包得到，非 git）。
+# 只使用源码完整的 kernel/ 分支：kernel-open/ 仅含 common/，缺少 5 个模块源码，无法编译。
+nvidia_dir="./nvidia/nvidia_src/kernel"
+NVIDIA_DRIVER_VERSION="580.178.04"
 
 KERNEL_VERSION="v6.18"
 TOOLS_VERSION="master"
@@ -16,7 +20,9 @@ TOOLS_VERSION="master"
 LOCALVERSION="-rix"
 #LOCALVERSION="-generic"
 #KERNEL_SOURCE="https://evilpiepirate.org/git/bcachefs.git"
-KERNEL_SOURCE="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+#KERNEL_SOURCE="https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+#KERNEL_SOURCE="https://mirrors.tuna.tsinghua.edu.cn/git/linux-stable.git"
+KERNEL_SOURCE="../mirrors/linux-stable.git"
 CONFIG_FILE="../config"
 MAX_RETRIES=5
 export DEB_BUILD_OPTIONS=noautodbgsym
@@ -84,17 +90,19 @@ function init_it87_source() {
 }
 function init_kernel_source() {
     cd $CURDIR
+    cd "$linux_dir" || return 1
+    git pull origin $KERNEL_VERSION
+}
+
+function try_init_kernel_source() {
+    COUNT=0
+    cd $CURDIR
     if [ ! -d "$linux_dir" ]; then
         git clone $KERNEL_SOURCE "$linux_dir" -b $KERNEL_VERSION
     fi
     cd "$linux_dir" || return 1
     rm -rf *
     git reset --hard
-    git pull origin $KERNEL_VERSION
-}
-
-function try_init_kernel_source() {
-    COUNT=0
     while [ $COUNT -lt $MAX_RETRIES ]; do
         if init_kernel_source; then
             echo "git pull 成功 ✔️"
@@ -219,6 +227,57 @@ function build_it87_module() {
         exit 1
     fi
 }
+
+# 编译 NVIDIA OOT 内核模块（闭源 kernel/ 完整分支，非 kernel-open/）。
+# 前置条件：build_kernel 已成功（deb-pkg 编译过整棵内核树，Module.symvers 齐全），
+# 且 prepare_kernel 的 modules_prepare 已就绪。必须显式传 LOCALVERSION，
+# 否则内核无 git tag 时 setlocalversion 兜底成 "6.18.58+"，与主内核 "6.18.58-rix" 不匹配。
+function build_nvidia_module() {
+    echo "[步骤 7] 编译 NVIDIA OOT 内核模块..."
+    cd "$CURDIR"
+    if [ ! -d "$nvidia_dir" ]; then
+        cd nvidia && bash NVIDIA-Linux-x86_64-${NVIDIA_DRIVER_VERSION}.run -x && mv NVIDIA-Linux-x86_64-${NVIDIA_DRIVER_VERSION} nvidia_src
+        cd $CURDIR
+        #echo "[错误] NVIDIA 内核源码目录不存在: $nvidia_dir"
+        #echo "       请先用 NVIDIA-Linux-x86_64-${NVIDIA_DRIVER_VERSION}.run -x 解包到 nvidia/nvidia_src"
+        #exit 1
+    fi
+    cd "$nvidia_dir"
+    KERNEL_SRC="$CURDIR/$linux_dir"
+    # 清理上一轮的 OOT 产物与 conftest，保证可重复构建
+    find . -maxdepth 1 \( -name "*.ko" -o -name "*.o" -o -name "*.mod" \
+                          -o -name "*.mod.c" -o -name "*.mod.o" \) -delete
+    rm -rf conftest
+    # 与 bcachefs/it87 一致：显式传 LLVM=1 与 LOCALVERSION，针对已编译好的内核树构建。
+    # LLVM=1 选中与主内核相同的 clang-19；IGNORE_CC_MISMATCH 仅抑制 clang 版本字符串
+    # 格式差异（"19.1.7 (3+b1), Debian LLD" vs "19.1.7 (3+b1)"）导致的良性告警，二者实为同一编译器。
+    IGNORE_CC_MISMATCH=1 \
+    make SYSSRC="$KERNEL_SRC" SYSOUT="$KERNEL_SRC" \
+         ARCH=x86_64 LLVM=1 LOCALVERSION="$LOCALVERSION" modules -j"$(nproc)"
+
+    local nv_mods="nvidia nvidia-uvm nvidia-modeset nvidia-drm nvidia-peermem"
+    local m vermagic
+    for m in $nv_mods; do
+        if [ ! -f "${m}.ko" ]; then
+            echo "[错误] NVIDIA 模块编译失败: ${m}.ko 未生成"
+            exit 1
+        fi
+        # 对抗式校验：vermagic 必须与主内核 LOCALVERSION 一致，杜绝 6.18.x+ 漂移
+        vermagic=$(modinfo "${m}.ko" 2>/dev/null | awk '/^vermagic:/{print $2}')
+        echo "  ${m}.ko vermagic=${vermagic}"
+        case "$vermagic" in
+            *"${LOCALVERSION}") : ;;
+            *) echo "[错误] ${m}.ko vermagic '${vermagic}' 与主内核后缀 '${LOCALVERSION}' 不匹配"
+               exit 1 ;;
+        esac
+        rm -f "${m}.ko.zst"
+        zstd --ultra -22 -o "${m}.ko.zst" "${m}.ko"
+        cp -f "${m}.ko.zst" "$CURDIR/"
+        cp -f "${m}.ko" "$CURDIR/"
+    done
+    echo "  完成: nvidia 5 模块 (驱动 ${NVIDIA_DRIVER_VERSION}, vermagic 后缀 ${LOCALVERSION})"
+}
+
 function build_tools() {
     cd $CURDIR
     cd $bcachefs_tools
@@ -291,9 +350,12 @@ EOF
 }
 
 function build() {
+    # 严格顺序：先编译完整内核（deb-pkg 备齐 vmlinux/Module.symvers/modules_prepare 环境），
+    # 内核成功后才编译外部 kmod：bcachefs-tools、it87、nvidia。
     build_kernel
     build_tools
     build_it87_module
+    build_nvidia_module
 }
 
 function clean_kernel() {
@@ -345,6 +407,12 @@ function copy_deb() {
     mkdir -p ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf bcachefs.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf it87.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
+    # NVIDIA OOT 模块（5 个），与 bcachefs/it87 同样放入 updates/dkms，配合用户态驱动加载
+    local nv_mod
+    for nv_mod in nvidia nvidia-uvm nvidia-modeset nvidia-drm nvidia-peermem; do
+        cp -rf "${nv_mod}.ko.zst" ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
+    done
+    cp -rf nvidia/nvidia_src/nvidia-smi ../config/includes.chroot/usr/local/bin/
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
@@ -352,7 +420,11 @@ function copy_deb() {
 }
 
 function clean_deb() {
-    rm -rf *.deb *.build *.buildinfo *.changes *.tar.gz *.dsc perf bcachefs.ko.zst bcachefs.ko
+    rm -rf *.deb *.build *.buildinfo *.changes *.tar.gz *.dsc perf \
+           bcachefs.ko.zst bcachefs.ko it87.ko.zst it87.ko \
+           nvidia.ko nvidia.ko.zst nvidia-uvm.ko nvidia-uvm.ko.zst \
+           nvidia-modeset.ko nvidia-modeset.ko.zst \
+           nvidia-drm.ko nvidia-drm.ko.zst nvidia-peermem.ko nvidia-peermem.ko.zst
 }
 
 get_args $@
