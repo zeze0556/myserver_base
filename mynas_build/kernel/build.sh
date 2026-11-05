@@ -307,6 +307,16 @@ function build_tools() {
     mkdir -p .cargo
     cargo vendor > /tmp/cargo_vendor_cfg.txt 2>/dev/null
     awk '/^\[source/{f=1} f' /tmp/cargo_vendor_cfg.txt | sed -e 's/vendored-sources/dh-cargo-registry/g' > .cargo/config.toml
+    # Upstream (since 599f613db, 2026-10-30) ships .cargo/config.toml with
+    # [env] RUSTC_BOOTSTRAP="bcachefs_kernel" — required so the bcachefs_kernel
+    # crate may use #![feature(...)] on a stable host rustc. cargo vendor
+    # output does NOT include it, and overwriting the file above dropped it,
+    # which broke `make deb` with error[E0554] (see 2026-10-31/11-01 builds).
+    # Re-append the upstream [env] section after the vendor sources block.
+    if git show HEAD:.cargo/config.toml 2>/dev/null | grep -q '^[env]'; then
+        echo '' >> .cargo/config.toml
+        git show HEAD:.cargo/config.toml | awk '/^[env]/{f=1} f' >> .cargo/config.toml
+    fi
     NOT_INSTALLED_FILE="debian/not-installed"
     mkdir -p debian
     cat >"$NOT_INSTALLED_FILE" <<EOF
@@ -323,6 +333,18 @@ EOF
     # 5. 执行编译构建
     echo "==> Building bcachefs-tools deb package..."
     make CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu deb
+
+    # Extract DKMS source from the .deb — make deb stages it in debian/tmp/ then
+    # cleans the build tree.  We need debian/bcachefs-kernel-dkms/usr/src/... in-tree
+    # for build_module().
+    DEB_FILE=$(ls -1 /data/mynas_build/kernel/bcachefs-kernel-dkms_*.deb 2>/dev/null | tail -1)
+    if [ -n "$DEB_FILE" ]; then
+        echo "==> Extracting DKMS source from $DEB_FILE ..."
+        mkdir -p debian/bcachefs-kernel-dkms
+        dpkg-deb -x "$DEB_FILE" debian/bcachefs-kernel-dkms/
+    else
+        echo "[警告] 未找到 bcachefs-kernel-dkms .deb，DKMS 源码将不可用"
+    fi
 
     # Prepare the kernel tree (configure + modules_prepare + helper modules) so
     # the out-of-tree bcachefs module can compile against it and yield ko.zst.
