@@ -306,17 +306,17 @@ function build_tools() {
     # because cargo forbids two sources sharing the same vendor directory.)
     mkdir -p .cargo
     cargo vendor > /tmp/cargo_vendor_cfg.txt 2>/dev/null
-    awk '/^\[source/{f=1} f' /tmp/cargo_vendor_cfg.txt | sed -e 's/vendored-sources/dh-cargo-registry/g' > .cargo/config.toml
-    # Upstream (since 599f613db, 2026-10-30) ships .cargo/config.toml with
-    # [env] RUSTC_BOOTSTRAP="bcachefs_kernel" — required so the bcachefs_kernel
-    # crate may use #![feature(...)] on a stable host rustc. cargo vendor
-    # output does NOT include it, and overwriting the file above dropped it,
-    # which broke `make deb` with error[E0554] (see 2026-10-31/11-01 builds).
-    # Re-append the upstream [env] section after the vendor sources block.
-    if git show HEAD:.cargo/config.toml 2>/dev/null | grep -q '^[env]'; then
-        echo '' >> .cargo/config.toml
-        git show HEAD:.cargo/config.toml | awk '/^[env]/{f=1} f' >> .cargo/config.toml
-    fi
+    # Keep the COMPLETE upstream .cargo/config.toml and append only the vendor
+    # [source] block. Since 599f613db (2026-10-30) upstream ships
+    # [env] RUSTC_BOOTSTRAP="bcachefs_kernel": a crate-scoped bootstrap letting
+    # fs/ use #![feature(...)] on a stable rustc. Overwriting this file dropped
+    # [env] -> error[E0554] in make deb (2026-11-07). The old compensating
+    # re-append block never ran: '^[env]' is a character class, not a literal.
+    # git reset --hard above already restored HEAD; checkout is an idempotent
+    # guard so the append always starts from a clean upstream file.
+    git checkout -- .cargo/config.toml
+    printf '\n' >> .cargo/config.toml
+    awk '/^\[source/{f=1} f' /tmp/cargo_vendor_cfg.txt | sed -e 's/vendored-sources/dh-cargo-registry/g' >> .cargo/config.toml
     NOT_INSTALLED_FILE="debian/not-installed"
     mkdir -p debian
     cat >"$NOT_INSTALLED_FILE" <<EOF
