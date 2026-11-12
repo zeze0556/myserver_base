@@ -1,0 +1,54 @@
+#!/bin/sh
+# initramfs-tools hook: belt-and-braces packaging for iSCSI persistence.
+#
+# Install as:
+#   config/includes.chroot/usr/share/initramfs-tools/hooks/iscsi-persistence
+#
+# open-iscsi >= 2.1.x already ships /usr/share/initramfs-tools/hooks/iscsi,
+# which copies iscsistart (+ libopeniscsiusr via copy_exec) and adds
+# iscsi_tcp / iscsi_ibft. This hook repeats that in an idempotent way so the
+# feature still works if open-iscsi's hook is disabled via
+# NO_ISCSI_IN_INITRAMFS=yes in /etc/initramfs-tools/conf.d/open-iscsi.
+#
+# It only ADDS files/modules to the initrd; it changes no boot behaviour and
+# does not load anything at runtime. Everything stays dormant until the
+# iscsi-persistence= kernel parameter is present.
+
+PREREQ="udev"
+
+prereqs()
+{
+	echo "$PREREQ"
+}
+
+case $1 in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+if [ -x /usr/sbin/iscsistart ]; then
+	copy_exec /usr/sbin/iscsistart /usr/sbin
+elif [ -x /usr/bin/iscsistart ]; then
+	copy_exec /usr/bin/iscsistart /usr/bin
+fi
+
+# copy_exec resolves libopeniscsiusr.so.0 automatically; add it explicitly as
+# a fallback for stripped-down hosts.
+for _lib in /usr/lib/x86_64-linux-gnu/libopeniscsiusr.so.0.2.0 \
+            /lib/x86_64-linux-gnu/libopeniscsiusr.so.0.2.0
+do
+	if [ -e "${_lib}" ]; then
+		copy_exec "${_lib}" /usr/lib/x86_64-linux-gnu
+		break
+	fi
+done
+
+for _mod in crc32c libcrc32c iscsi_boot_sysfs iscsi_tcp libiscsi \
+            libiscsi_tcp scsi_transport_iscsi iscsi_ibft
+do
+	manual_add_modules "${_mod}" 2>/dev/null || true
+done

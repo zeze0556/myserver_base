@@ -73,3 +73,5 @@ ipmitool
 #isolinux
 #syslinux-common
 #xorriso
+targetcli-fb
+open-iscsi

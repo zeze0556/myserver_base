@@ -1,0 +1,93 @@
+#!/bin/sh
+# 0100-iscsi-persistence.hook.chroot
+#
+# live-build chroot hook. Runs inside the chroot (same as the existing
+# 0099-persistence-fsck.hook.chroot) and injects ONE opt-in call into
+# live-boot's Live() flow.
+#
+# Injected at: /usr/lib/live/boot/9990-main.sh, immediately BEFORE
+#   Verify_checksums "${livefs_root}"
+# At that point do_netmount() already fetched the squashfs (network ready),
+# but setup_unionfs()/mount_images_in_directory()/find_persistence_media()
+# have not run yet -> exactly the persistence scan window we need.
+#
+# The call is guarded twice:
+#   1. `command -v Iscsi_persistence_attach` (component may be missing)
+#   2. the component itself returns immediately unless iscsi-persistence= is set
+# => every existing boot option behaves byte-for-byte as before.
+#
+# Name starts with 0100- so it runs BEFORE all_chroot_update-initramfs.chroot,
+# which rebuilds initrd.img and therefore picks up both the patched
+# 9990-main.sh and the new 9991-iscsi-persistence.sh component. Keep that hook.
+
+set -e
+
+# Logging fallbacks: live-boot defines these only in the boot context, a
+# .hook.chroot runs in the chroot where they are normally absent.
+if ! type log_begin_msg >/dev/null 2>&1; then
+	log_begin_msg()   { echo "--> $1"; }
+	log_end_msg()     { echo "<-- Finished"; }
+	log_success_msg() { echo "OK: $1"; }
+	log_warning_msg() { echo "WARNING: $1"; }
+fi
+
+MAIN="/usr/lib/live/boot/9990-main.sh"
+COMP="/usr/lib/live/boot/9991-iscsi-persistence.sh"
+ORIG="/usr/lib/live/9990-main.sh.iscsi-persistence.orig"
+
+if [ ! -f "${MAIN}" ]; then
+	log_warning_msg "iscsi-persistence: ${MAIN} not found, skipping"
+	exit 0
+fi
+
+if [ ! -f "${COMP}" ]; then
+	log_warning_msg "iscsi-persistence: ${COMP} missing (includes.chroot not applied?), skipping"
+	exit 0
+fi
+
+if grep -q 'iscsi-persistence-hook-injected' "${MAIN}" 2>/dev/null; then
+	log_warning_msg "iscsi-persistence: hook already applied, skipping"
+	exit 0
+fi
+
+log_begin_msg "Applying iSCSI persistence hook to live-boot"
+
+# Backup OUTSIDE boot/ so /usr/bin/live-boot's /lib/live/boot/????-* glob
+# never sources it (that would re-define Live()).
+if [ ! -f "${ORIG}" ]; then
+	cp -p "${MAIN}" "${ORIG}"
+fi
+
+# awk (not sed) keeps the escaping trivial and preserves every original line.
+awk '
+index($0, "Verify_checksums \"${livefs_root}\"") && !done {
+	print "\t# iscsi-persistence-hook-injected: opt-in, no-op without iscsi-persistence="
+	print "\tif command -v Iscsi_persistence_attach >/dev/null 2>&1; then Iscsi_persistence_attach; fi"
+	done = 1
+}
+{ print }
+' "${MAIN}" > "${MAIN}.iscsi-tmp"
+
+# Validate before committing; restore from backup on any problem.
+if ! grep -q 'iscsi-persistence-hook-injected' "${MAIN}.iscsi-tmp" || \
+   ! sh -n "${MAIN}.iscsi-tmp"
+then
+	log_warning_msg "iscsi-persistence: injection failed validation, restoring original"
+	rm -f "${MAIN}.iscsi-tmp"
+	cp -p "${ORIG}" "${MAIN}"
+	exit 0
+fi
+
+# cat (not mv) preserves the original inode, owner and mode.
+cat "${MAIN}.iscsi-tmp" > "${MAIN}"
+rm -f "${MAIN}.iscsi-tmp"
+
+# Build-time dependency check: warn only, never break the ISO build.
+if [ ! -x /usr/sbin/iscsistart ] && [ ! -x /usr/bin/iscsistart ]; then
+	log_warning_msg "iscsi-persistence: open-iscsi missing in chroot; add it to config/package-lists/live.list.chroot"
+fi
+
+log_end_msg
+log_success_msg "iscsi-persistence: hook applied to 9990-main.sh"
+echo "NOTE: initrd will be rebuilt by all_chroot_update-initramfs.chroot - keep that hook."
+exit 0
