@@ -1,0 +1,18 @@
+[Unit]
+Description=Verify and repair LIO backstores after late mounts are ready
+# /etc/rc.local -> /app/scripts/auto_start.sh mounts the bcachefs pool holding
+# the fileio backing images. Must run after BOTH the packaged restore and that
+# mount, so a too-early (silently skipped) restore can still be repaired.
+After=rc-local.service rtslib-fb-targetctl.service
+# No LIO configuration => this unit is skipped entirely (zero side effects).
+ConditionPathExists=/etc/rtslib-fb-target/saveconfig.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/lio-backstore-restore.sh
+TimeoutStartSec=360
+SyslogIdentifier=lio-backstore-restore
+
+[Install]
+WantedBy=multi-user.target

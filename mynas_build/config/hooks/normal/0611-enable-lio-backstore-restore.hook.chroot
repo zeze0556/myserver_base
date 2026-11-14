@@ -1,0 +1,24 @@
+#!/bin/sh
+# 0611-enable-lio-backstore-restore.hook.chroot
+#
+# live-build chroot hook (BUILD TIME only). Mirrors
+# 0610-enable_force-umount-live.hook.chroot: enable a runtime unit shipped
+# through config/includes.chroot/.
+#
+# The unit runs AFTER rc-local.service (which mounts the bcachefs pool) and
+# repairs LIO backstores that targetctl restore skipped because it ran too
+# early. No LIO/targetcli command is executed during the ISO build.
+#
+# includes.chroot is copied BEFORE chroot_hooks, so the unit file is already
+# present when this hook runs. Order: 0610 -> 0611 (both enable-only).
+
+set -e
+
+if [ ! -f /etc/systemd/system/lio-backstore-restore.service ]; then
+	echo "WARN: lio-backstore-restore.service missing (includes.chroot not applied?), skipping enable"
+	exit 0
+fi
+
+systemctl enable lio-backstore-restore.service
+
+echo "end-----------lio-backstore-restore"
