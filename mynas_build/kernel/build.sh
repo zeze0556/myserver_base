@@ -435,6 +435,20 @@ function copy_deb() {
         cp -rf "${nv_mod}.ko.zst" ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     done
     cp -rf nvidia/nvidia_src/nvidia-smi ../config/includes.chroot/usr/local/bin/
+    # NVML 用户态库：nvidia-smi 动态需要 libnvidia-ml.so.1（NVML 不依赖 libcuda，
+    # 设备节点 /dev/nvidiactl、/dev/nvidia0 由内核 nvidia 模块自动创建）。
+    # 放 /usr/lib/x86_64-linux-gnu（NVIDIA 官方安装器标准位置，必在 ld.so.cache）；
+    # /usr/local/lib 在 live 真机上未被 ldconfig 索引，nvidia-smi 会找不到库。
+    mkdir -p ../config/includes.chroot/usr/lib/x86_64-linux-gnu/
+    rm -f ../config/includes.chroot/usr/local/lib/libnvidia-ml.so \
+          ../config/includes.chroot/usr/local/lib/libnvidia-ml.so.1 \
+          ../config/includes.chroot/usr/local/lib/libnvidia-ml.so.${NVIDIA_DRIVER_VERSION}
+    cp -f nvidia/nvidia_src/libnvidia-ml.so.${NVIDIA_DRIVER_VERSION} \
+          ../config/includes.chroot/usr/lib/x86_64-linux-gnu/
+    ln -sf libnvidia-ml.so.${NVIDIA_DRIVER_VERSION} \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1
+    ln -sf libnvidia-ml.so.1 \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ml.so
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
