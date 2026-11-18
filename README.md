@@ -5,7 +5,7 @@ myserver系统构建
 
 截图
 
-![screenshot](./mynas_build/screenshot/20251030.png)
+![screenshot](./mynas_build/screenshot/20261118.png)
 
 
 
