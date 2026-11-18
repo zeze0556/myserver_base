@@ -1,0 +1,4 @@
+# 预建 live-config 状态文件：告知 live-config 的 0140-xinit 组件 xinit 已"配置过"，
+# 使其 component_was_executed xinit 为真、跳过生成 /etc/profile.d/zz-live-config_xinit.sh
+# （该文件在 tty1 对 startx 做 while true 死循环，GPU 异常时屏幕不停闪动）。
+# 本文件必须存在于 squashfs 只读层，live-boot 运行时可见。
