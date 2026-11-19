@@ -466,6 +466,14 @@ function copy_deb() {
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1
     ln -sf libnvidia-ptxjitcompiler.so.1 \
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so
+    # NVIDIA GSP 固件：内核 nvidia 模块 request_firmware 请求
+    # /usr/lib/firmware/nvidia/<版本>/gsp_tu10x.bin 等（Turing/Ampere+ 必需，
+    # 缺失时 dmesg 报 "Direct firmware load ... failed with error -2"）。
+    # 注意 initramfs 阶段不加载 nvidia，无需同步进 initrd。
+    mkdir -p ../config/includes.chroot/usr/lib/firmware/nvidia/${NVIDIA_DRIVER_VERSION}/
+    cp -f nvidia/nvidia_src/firmware/gsp_tu10x.bin \
+          nvidia/nvidia_src/firmware/gsp_ga10x.bin \
+          ../config/includes.chroot/usr/lib/firmware/nvidia/${NVIDIA_DRIVER_VERSION}/
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
