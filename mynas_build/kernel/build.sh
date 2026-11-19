@@ -449,6 +449,15 @@ function copy_deb() {
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1
     ln -sf libnvidia-ml.so.1 \
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ml.so
+    # CUDA 用户态库：nvidia-smi 运行时 dlopen libcuda.so.1（缺它则输出里没有
+    # CUDA Version 一行）；后续容器/应用也需要它。与 NVML 同样放
+    # /usr/lib/x86_64-linux-gnu（官方安装器标准位置，必在 ld.so.cache）。
+    cp -f nvidia/nvidia_src/libcuda.so.${NVIDIA_DRIVER_VERSION} \
+          ../config/includes.chroot/usr/lib/x86_64-linux-gnu/
+    ln -sf libcuda.so.${NVIDIA_DRIVER_VERSION} \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libcuda.so.1
+    ln -sf libcuda.so.1 \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libcuda.so
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
