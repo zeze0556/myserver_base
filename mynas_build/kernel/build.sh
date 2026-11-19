@@ -458,6 +458,14 @@ function copy_deb() {
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libcuda.so.1
     ln -sf libcuda.so.1 \
            ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libcuda.so
+    # PTX JIT 编译器：libcuda 的运行时配套库（缺它时 CUDA 初始化报
+    # "libnvidia-ptxjitcompiler.so.1: cannot open shared object file"）。
+    cp -f nvidia/nvidia_src/libnvidia-ptxjitcompiler.so.${NVIDIA_DRIVER_VERSION} \
+          ../config/includes.chroot/usr/lib/x86_64-linux-gnu/
+    ln -sf libnvidia-ptxjitcompiler.so.${NVIDIA_DRIVER_VERSION} \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so.1
+    ln -sf libnvidia-ptxjitcompiler.so.1 \
+           ../config/includes.chroot/usr/lib/x86_64-linux-gnu/libnvidia-ptxjitcompiler.so
     cp -rf ../addon_packages/*.deb ../config/packages.chroot/
     #mkdir -p ../config/includes.chroot/usr/src
     #cp -rf bcachefs-tools/debian/bcachefs-kernel-dkms/usr/src ../config/includes.chroot/usr/
