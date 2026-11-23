@@ -319,14 +319,14 @@ function build_tools() {
     awk '/^\[source/{f=1} f' /tmp/cargo_vendor_cfg.txt | sed -e 's/vendored-sources/dh-cargo-registry/g' >> .cargo/config.toml
     NOT_INSTALLED_FILE="debian/not-installed"
     mkdir -p debian
+    # 仅 usr/local/libexec/bcachefsck_all 仍需抑制打包：上游 commit 5862ca9f0
+    # ("kill systemd integration", 2025-09-17) 已将其整体移除，当前 make deb
+    # 不再生成该文件，故无法打包、需保留在 not-installed 以免 dh_usrlocal/dh_missing 报错。
+    # 其余 6 项（fuse 软链、bash 补全、systemd service/generator）当前已由 make deb
+    # 实际装入 bcachefs-tools 包（见 debian/.debhelper/generated/.../installed-by-dh_install
+    # 与 dpkg-deb -c 校验），已从 not-installed 解放。
     cat >"$NOT_INSTALLED_FILE" <<EOF
-usr/sbin/fsck.fuse.bcachefs
-usr/sbin/mkfs.fuse.bcachefs
-usr/sbin/mount.fuse.bcachefs
 usr/local/libexec/bcachefsck_all
-usr/share/bash-completion/completions/bcachefs
-usr/lib/systemd/system/bcachefs-wait-devices@.service
-usr/lib/systemd/system-generators/bcachefs-mount-generator
 EOF
 
     # usr/local/libexec/bcachefsck_all
