@@ -371,7 +371,51 @@ EOF
     #debuild -us -uc -nc -b -i -I -d
 }
 
+# ---- 工具链版本固定（防御 bcachefs 上游 issue#1：DKMS 用未锁定的发行版 bindgen
+#       现生成 Rust 绑定，导致 task_struct/cred 偏移与内核不符、uid/gid 损坏）----
+# 我们的构建是「内核与 OOT 模块同源、同一套 rustup 工具链」，且 ISO 分发预编译 .ko，
+# 天然规避该问题；但工具链此前无锁定文件，rustup update 会让版本静默漂移。
+# 这里 fail-closed 校验：版本不符直接中止，强制人工确认，绝不带病构建。
+PINNED_RUSTC_VERSION="1.99.1"
+PINNED_BINDGEN_VERSION="0.72.1"
+PINNED_CLANG_MAJOR="19"
+
+verify_toolchain() {
+    echo "[工具链] 校验 Rust/bindgen/clang 版本固定 ..."
+    local rustc_ver bindgen_ver clang_maj
+    rustc_ver=$(rustc --version 2>/dev/null | awk '{print $2}')
+    bindgen_ver=$(bindgen --version 2>/dev/null | awk '{print $2}')
+    clang_maj=$(clang --version 2>/dev/null | sed -n '1s/.*version \([0-9][0-9]*\).*/\1/p')
+
+    echo "  rustc=${rustc_ver:-MISSING} (要求 ${PINNED_RUSTC_VERSION})"
+    echo "  bindgen=${bindgen_ver:-MISSING} (要求 ${PINNED_BINDGEN_VERSION})"
+    echo "  clang major=${clang_maj:-MISSING} (要求 ${PINNED_CLANG_MAJOR})"
+
+    local fail=0
+    [ "$rustc_ver" = "$PINNED_RUSTC_VERSION" ]     || { echo "[工具链][错误] rustc 版本漂移"; fail=1; }
+    [ "$bindgen_ver" = "$PINNED_BINDGEN_VERSION" ] || { echo "[工具链][错误] bindgen 版本漂移"; fail=1; }
+    [ "$clang_maj" = "$PINNED_CLANG_MAJOR" ]       || { echo "[工具链][错误] clang 主版本漂移"; fail=1; }
+
+    if [ "$fail" -ne 0 ]; then
+        cat <<EOF
+[工具链][中止] 工具链版本与已验证基线不一致，拒绝构建（防止 bcachefs bindgen 布局回归）。
+  已验证基线：rustc ${PINNED_RUSTC_VERSION} / bindgen ${PINNED_BINDGEN_VERSION} / clang-${PINNED_CLANG_MAJOR}
+  恢复方式：
+    rustup toolchain install ${PINNED_RUSTC_VERSION}-x86_64-unknown-linux-gnu
+    rustup default ${PINNED_RUSTC_VERSION}-x86_64-unknown-linux-gnu
+    # bindgen 为 /root/.cargo/bin 下独立二进制，需重装匹配版本：
+    #   cargo install bindgen-cli --version ${PINNED_BINDGEN_VERSION}
+    # clang 由 Debian 包固定：apt-get install clang-${PINNED_CLANG_MAJOR}
+  如确认要升级基线，先重新做 cred 偏移一致性验证，再同步修改本脚本中的 PINNED_* 常量。
+EOF
+        exit 1
+    fi
+    echo "[工具链] 版本固定校验通过"
+}
+
 function build() {
+    verify_toolchain
+
     # 严格顺序：先编译完整内核（deb-pkg 备齐 vmlinux/Module.symvers/modules_prepare 环境），
     # 内核成功后才编译外部 kmod：bcachefs-tools、it87、nvidia。
     build_kernel
