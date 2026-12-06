@@ -1,0 +1,8 @@
+qemu-system
+libvirt-daemon-system
+libvirt-clients
+qemu-system-modules-opengl
+qemu-system-modules-spice
+libvirglrenderer1
+seabios
+ipxe-qemu

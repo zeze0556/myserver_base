@@ -1,0 +1,18 @@
+# layer6: 只跟踪构建源码（scripts/initrd-hooks/doc/layer-defs），排除全部构建产物
+# build/ 下仅放行层定义与 base 清单（用 build/* 而非 build/ 以允许子路径取反）
+build/*
+!build/layer-defs/
+!build/base-packages.list
+!build/base-shared-libs.txt
+# 构建产物/快照/中间层/发行物（GB 级，禁止入库）
+layers-src/
+stage/
+stage-iso/
+dist/
+test/
+logs/
+# 临时与日志
+*.log
+*.bak
+*.bak-*
+*.tmp

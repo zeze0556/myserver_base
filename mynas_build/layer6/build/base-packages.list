@@ -1,0 +1,44 @@
+# --- 系统/init ---
+systemd-sysv
+dbus
+cron
+rsyslog
+sudo
+lsb-release
+# --- SSH 远程管理 ---
+openssh-server
+# --- 网络(含用户明确要求的防火墙 iptables/nftables) ---
+ifupdown
+isc-dhcp-client
+iproute2
+net-tools
+iputils-ping
+bridge-utils
+ethtool
+dnsutils
+ca-certificates
+iptables
+nftables
+# --- 基础文件系统: ext4/btrfs/xfs(高级 fs/lvm/raid 归 02 层) ---
+e2fsprogs
+btrfs-progs
+xfsprogs
+fdisk
+parted
+# --- live 启动三件套 ---
+live-boot
+live-config
+live-config-systemd
+# --- locale/时区 ---
+locales
+tzdata
+# --- 基础运维工具 ---
+curl
+wget
+less
+htop
+rsync
+zstd
+p7zip
+lsof
+pciutils

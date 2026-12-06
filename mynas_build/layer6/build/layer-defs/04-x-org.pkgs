@@ -1,0 +1,9 @@
+xorg
+xserver-xorg
+x11-apps
+x11-utils
+x11-xserver-utils
+mesa-utils
+libgl1-mesa-dri
+libglx-mesa0
+websockify

@@ -1,0 +1,11 @@
+#!/bin/sh
+# live-bottom: overlay 合并所有层后, 重建 modules.dep,
+# 使功能层(bcachefs/nvidia)的 ko 可被 modprobe。
+# 此时 merged 根在 $rootmnt(主脚本 export), 回退 /root。
+R="${rootmnt:-/root}"
+KVER="6.18.66-rix"
+if [ -d "$R/lib/modules/$KVER" ]; then
+  echo "depmod-layers: rebuilding modules.dep with layered ko"
+  depmod -a -b "$R" "$KVER" 2>/dev/null && \
+    echo "depmod-layers: ok ($(grep -c updates/dkms "$R/lib/modules/$KVER/modules.dep" 2>/dev/null) dkms entries)"
+fi

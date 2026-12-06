@@ -1,0 +1,87 @@
+#!/bin/sh
+# =============================================================================
+# zz-layer-detect (live-premount): 6 层独立开关决策
+# 不依赖介质(此时 /run/live/medium 尚未挂载), 仅读 cmdline + /sys/bus/pci。
+# 决策经 /conf/param.conf 回传主 shell(ORDER 内 hook 是子进程, export 不回传)。
+# 优先级: cmdline layers= > 硬件自动(NVIDIA) > 默认 profile。
+# 输出: export MYNAS_LAYERS="<squashfs 文件名, 空格分隔, 按叠底顺序>"
+# =============================================================================
+
+LOG(){ echo "layer-detect: $*" >&2; }
+PARAM=/conf/param.conf
+
+# 短名 -> squashfs 文件名(数字前缀即 overlay 叠底顺序, 03 在 04 之下)
+map_name(){
+  case "$1" in
+    base)   echo 01-base.squashfs ;;
+    fs)     echo 02-fs-module.squashfs ;;
+    nvidia|xdriver|driver) echo 03-x-driver.squashfs ;;
+    xorg|x) echo 04-x-org.squashfs ;;
+    virt|qemu) echo 05-virt.squashfs ;;
+    docker) echo 06-docker.squashfs ;;
+    *) echo "" ;;
+  esac
+}
+
+emit(){  # emit "<有序 squashfs 列表>"
+  # 始终确保 01-base 在最底
+  echo "export MYNAS_LAYERS=\"$1\"" >> "$PARAM"
+  LOG "published MYNAS_LAYERS=$1 -> $PARAM"
+}
+
+# ---- 1. cmdline 显式 layers= 优先(检测到则完全让位, 不做自动) ----
+for w in $(cat /proc/cmdline 2>/dev/null); do
+  case "$w" in
+    layers=*)
+      spec="${w#layers=}"
+      LOG "cmdline layers=$spec, 显式优先"
+      if [ "$spec" = "all" ]; then
+        emit "01-base.squashfs 02-fs-module.squashfs 03-x-driver.squashfs 04-x-org.squashfs 05-virt.squashfs 06-docker.squashfs"
+        return 0
+      fi
+      if [ "$spec" = "base" ] || [ "$spec" = "base-only" ]; then
+        emit "01-base.squashfs"; return 0
+      fi
+      out="01-base.squashfs"
+      # 逗号分隔, 按规范叠底顺序重排(忽略 base 重复)
+      OLDIFS="$IFS"; IFS=,
+      for tok in $spec; do IFS="$OLDIFS"
+        fn=$(map_name "$tok")
+        [ -n "$fn" ] && [ "$fn" != "01-base.squashfs" ] && out="$out $fn"
+        IFS=,
+      done
+      IFS="$OLDIFS"
+      # 按文件名排序保证叠底顺序(数字前缀)
+      sorted=$(echo "$out" | tr ' ' '\n' | grep . | sort | tr '\n' ' ')
+      emit "$sorted"
+      return 0
+      ;;
+  esac
+done
+
+# ---- 2. 硬件自动: 检测 NVIDIA 显示设备 ----
+HAS_NVIDIA=0
+if [ -d /sys/bus/pci/devices ]; then
+  for d in /sys/bus/pci/devices/*; do
+    [ -r "$d/vendor" ] || continue
+    vend=$(cat "$d/vendor" 2>/dev/null)
+    cls=$(cat "$d/class" 2>/dev/null)
+    # vendor 0x10de; class 高 16 位 0x0300(显示)/0x0302(3D)
+    case "$vend:$cls" in
+      0x10de:0x0300*|0x10de:0x0302*) HAS_NVIDIA=1; break ;;
+    esac
+  done
+fi
+
+# ---- 3. 默认 profile ----
+# 始终 base; fs 模块默认开(NAS 常用高级文件系统); 有 N 卡加驱动+X;
+# virt/docker 是功能层, 默认不开(由 GRUB 菜单或 layers= 显式启用)。
+LAYERS="01-base.squashfs 02-fs-module.squashfs"
+if [ "$HAS_NVIDIA" = "1" ]; then
+  LOG "NVIDIA GPU detected, enabling x-driver + x-org"
+  LAYERS="$LAYERS 03-x-driver.squashfs 04-x-org.squashfs"
+else
+  LOG "no NVIDIA GPU, default base+fs only"
+fi
+emit "$LAYERS"
+return 0
