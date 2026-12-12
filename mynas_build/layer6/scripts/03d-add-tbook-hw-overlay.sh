@@ -6,10 +6,12 @@
 # 仅 mkdir/cp -a，幂等。同时 enable tbook-wifi 单元（.wants 软链，等价
 # systemctl enable）。GUI/kiosk 服务不在本层，且默认不 enable（手动拉起）。
 #
-# regulatory domain 修正(2026-12-12)：原厂 nvram 是 ccode=ALL，缺 clm_blob，
-# 且启动脚本未设 regdomain，导致 phy 落 country 99。现在 overlay 提供
-# brcmfmac43430a0-sdio.clm_blob 链接，tbook-wifi.sh 在 cfg80211 就绪后
-# iw reg set CN（可用 wifi.conf REGDOMAIN 覆盖）。本脚本做硬断言防回归。
+# regulatory domain 修正(2026-12-12)：原厂 nvram 是 ccode=ALL，启动脚本原先未设
+# regdomain，导致 phy 落 country 99。tbook-wifi.sh 在 cfg80211 就绪后 iw reg set CN
+# （可用 wifi.conf REGDOMAIN 覆盖）即可纠正，实测 country CN 生效。
+# 重要教训(2026-12-12)：不要提供 brcmfmac43430a0-sdio.clm_blob！曾把 43430 的 blob
+# 软链成 a0 名，内核 clmload 返回 -52 → brcmf_attach failed → wlan0 消失。
+# 本脚本显式断言该软链不存在，防回归。
 # =============================================================================
 set -euo pipefail
 ROOT6=/data/mynas_build/layer6
@@ -37,11 +39,10 @@ done
 if grep -q $'\r' "$OUT/usr/lib/firmware/brcm/brcmfmac43430a0-sdio.txt"; then
   echo "E: nvram 仍含 CRLF"; exit 1
 fi
-# regulatory clm_blob：内核按芯片名请求 brcmfmac43430a0-sdio.clm_blob，
-# 层内复用 linux-firmware 的 brcmfmac43430-sdio.clm_blob（目标必须存在）
+# 禁止 brcmfmac43430a0-sdio.clm_blob(2026-12-12)：43430 的 CLM blob 与 BCM43430A0
+# 不兼容，clmload -52 会让 brcmf_attach 失败、wlan0 消失。regdomain 只靠 iw reg set。
 CLM=$OUT/usr/lib/firmware/brcm/brcmfmac43430a0-sdio.clm_blob
-[ -L "$CLM" ] || { echo "E: 缺 $CLM symlink"; exit 1; }
-[ -e "$CLM" ] || { echo "E: $CLM 悬空（目标 brcmfmac43430-sdio.clm_blob 缺失）"; exit 1; }
+[ ! -e "$CLM" ] && [ ! -L "$CLM" ] || { echo "E: 禁止的 clm_blob 存在: $CLM"; exit 1; }
 # 模块显式加载配置 + 联网脚本（nl80211 not found 兜底链）
 [ -s "$OUT/etc/modules-load.d/tbook-wifi.conf" ] || { echo "E: modules-load.d/tbook-wifi.conf 缺失"; exit 1; }
 [ -x "$OUT/opt/tbook-hw/tbook-wifi.sh" ] || { echo "E: tbook-wifi.sh 缺失或不可执行"; exit 1; }
@@ -53,7 +54,7 @@ for t in regulatory.db regulatory.db.p7s; do
   [ -L "$lk" ] || { echo "E: 缺 $t symlink"; exit 1; }
   [ -e "$OUT/usr/lib/firmware/$(readlink "$lk")" ] || { echo "E: $t symlink 目标缺失"; exit 1; }
 done
-echo "[+] 板级固件自检通过 (GSLX / LF-nvram / clm_blob / regdomain) + 模块加载/联网脚本就位"
+echo "[+] 板级固件自检通过 (GSLX / LF-nvram / NO-clm_blob / regdomain) + 模块加载/联网脚本就位"
 
 # enable tbook-wifi（纯文本联网，无 GUI 依赖，开机自启）
 WANTS=$OUT/etc/systemd/system/multi-user.target.wants
