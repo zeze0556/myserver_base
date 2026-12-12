@@ -1,0 +1,14 @@
+# 09-audio: Tbook 10S 声音输入输出层(ES8316 codec + Intel LPE/SST DSP)。
+# 完整 PipeWire 用户态音频栈 + ALSA 工具/UCM + 命令行播放器。
+# 硬件事实(来自 eMMC 备份): codec=Everest ES8316 (ES8316AudCodec.sys),
+#   机器驱动 snd-soc-sst-byt-cht-es8316, platform=sst-mfld-platform,
+#   DSP 固件 intel/fw_sst_22a8.bin(已在 08-tbook-hw 层, 本层依赖其提供)。
+# alsa-ucm-conf 原生含 Intel/bytcht-es8316 profile, 扬声器/内麦/耳麦自动路由。
+# chromium(07层)经 libpulse -> pipewire-pulse 兼容 socket 发声与录音。
+pipewire
+pipewire-alsa
+pipewire-pulse
+wireplumber
+alsa-utils
+alsa-ucm-conf
+mpv

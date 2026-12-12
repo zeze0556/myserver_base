@@ -4,7 +4,10 @@ set -euo pipefail
 ROOT6=/data/mynas_build/layer6
 SRC=/data/mynas_build/chroot          # 已验证的同源完整 rootfs
 OUT=$ROOT6/layers-src/03-x-driver
-KVER=6.18.66-rix
+KVER="${KVER:-$(ls -d /data/mynas_build/chroot/lib/modules/*/ 2>/dev/null | head -1 | xargs -r basename)}"
+[ -n "$KVER" ] || { echo "E: 无法从 chroot/lib/modules 发现 KVER"; exit 1; }
+# 升级自清: OUT 不经过 reextract 重建, 旧版本 ko 目录会残留并混入 squashfs, 先清空模块树。
+rm -rf "$OUT/usr/lib/modules"
 LOG=$ROOT6/logs/03-nvidia.log
 mkdir -p "$OUT"
 echo "[*] 构建 03-x-driver 层 -> $OUT"

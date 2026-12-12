@@ -1,0 +1,25 @@
+[Unit]
+Description=07-kiosk: X + openbox + Chromium fullscreen HA dashboard (manual start)
+After=systemd-user-sessions.service live-config.service network-online.target
+Wants=network-online.target
+# 默认不 enable。手动入口二选一:
+#   tty 登录后运行 start-kiosk (推荐, 无需 root)
+#   或 root: systemctl start kiosk-gui.service
+
+[Service]
+Type=simple
+User=user
+Group=user
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty
+StandardOutput=journal
+WorkingDirectory=/home/user
+ExecStart=/opt/kiosk/start-kiosk.sh
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

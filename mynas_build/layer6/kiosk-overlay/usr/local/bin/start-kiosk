@@ -1,0 +1,6 @@
+#!/bin/bash
+# 07-kiosk 手动入口。开机默认进入 tty 文本登录(不自动起 GUI)；
+# 先由 08-tbook-hw 层的 tbook-wifi 联网，确认网络后在 tty1 运行本命令拉起看板：
+#   start-kiosk
+# 退出 X 即返回文本控制台。配置见 /etc/kiosk/kiosk.conf
+exec /opt/kiosk/start-kiosk.sh

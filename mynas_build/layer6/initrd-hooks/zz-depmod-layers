@@ -1,11 +1,41 @@
 #!/bin/sh
 # live-bottom: overlay 合并所有层后, 重建 modules.dep,
-# 使功能层(bcachefs/nvidia)的 ko 可被 modprobe。
-# 此时 merged 根在 $rootmnt(主脚本 export), 回退 /root。
+# 使功能层(bcachefs/nvidia 的 updates/dkms ko)可被 modprobe。
+# 历史教训:
+#   1) 旧版硬编码 KVER=6.18.66, 升级 6.18.67 后目录判断失败静默跳过 -> 改为动态遍历
+#   2) 旧版在 live-bottom ORDER 第 1 位运行, 早于 union 根 pivot 到 /root,
+#      导致 /root/lib/modules 尚不存在 -> 改为等待根就绪 + 多候选定位
+# 根定位与 dpkg-merge 一致: 优先 export 的 rootmnt, 回退 /root。
 R="${rootmnt:-/root}"
-KVER="6.18.66-rix"
-if [ -d "$R/lib/modules/$KVER" ]; then
-  echo "depmod-layers: rebuilding modules.dep with layered ko"
-  depmod -a -b "$R" "$KVER" 2>/dev/null && \
-    echo "depmod-layers: ok ($(grep -c updates/dkms "$R/lib/modules/$KVER/modules.dep" 2>/dev/null) dkms entries)"
+# 等待 overlay merged 根就绪(live-bottom 各 hook 执行点可能早于 pivot)
+i=0
+while [ "$i" -lt 30 ]; do
+  [ -d "$R/lib/modules" ] && break
+  # rootmnt 为空时 /root 可能尚未是 union, 尝试常见 live 根
+  for cand in /root /run/live/root "$rootmnt"; do
+    [ -d "$cand/lib/modules" ] && { R="$cand"; break; }
+  done
+  [ -d "$R/lib/modules" ] && break
+  i=$((i+1)); sleep 0.2
+done
+
+if [ ! -d "$R/lib/modules" ]; then
+  echo "depmod-layers: $R/lib/modules 始终不存在, 跳过(模块若全在 base 则用自带 modules.dep)"
+  exit 0
 fi
+echo "depmod-layers: 合并根=$R, 扫描模块目录"
+found=0
+for kd in "$R"/lib/modules/*; do
+  [ -d "$kd" ] || continue
+  kv=$(basename "$kd")
+  found=1
+  echo "depmod-layers: depmod -a -b $R $kv"
+  if depmod -a -b "$R" "$kv" 2>/dev/null; then
+    n=$(grep -c . "$kd/modules.dep" 2>/dev/null || echo 0)
+    echo "depmod-layers: ok $kv (modules.dep $n 行)"
+  else
+    echo "depmod-layers: 警告 depmod 失败 $kv"
+  fi
+done
+[ "$found" = "1" ] || echo "depmod-layers: $R/lib/modules 下无版本目录"
+exit 0

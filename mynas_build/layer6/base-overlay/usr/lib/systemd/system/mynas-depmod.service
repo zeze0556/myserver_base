@@ -1,0 +1,16 @@
+[Unit]
+Description=MyNAS live layered module index rebuild (depmod for dkms layers)
+After=local-fs.target systemd-modules-load.service
+
+[Service]
+Type=oneshot
+# dkms 模块(bcachefs/nvidia)在功能层 updates/dkms 下, base 自带 modules.dep 不含,
+# 故在合并根重建索引。WiFi(brcmfmac)等 base 模块用自带索引, 经 modules-load.d
+# 已在 sysinit 阶段加载, 不依赖本服务; 故放后台、低优先级, 不阻塞启动/联网。
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/local/sbin/mynas-depmod.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

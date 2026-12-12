@@ -1,0 +1,9 @@
+#
+# Openbox autostart (09-audio 增强): X 会话启动时执行。
+# 默认仅启动 PipeWire 音频栈; 用户自定义可放 ~/.config/openbox/autostart。
+#
+
+# --- PipeWire / wireplumber 音频栈(扬声器 + 麦克风, ES8316) ---
+if [ -x /opt/audio/start-audio.sh ]; then
+  /opt/audio/start-audio.sh
+fi

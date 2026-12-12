@@ -1,0 +1,15 @@
+[Unit]
+Description=08-tbook-hw: bring up AP6212 (brcmfmac) WiFi for Tbook 10S
+After=systemd-udevd.service
+Wants=network-pre.target
+Before=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/tbook-hw/tbook-wifi.sh
+# 凭据缺失时脚本自身 sleep 退出，不让单元反复重启刷屏
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

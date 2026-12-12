@@ -1,0 +1,9 @@
+# 08-tbook-hw: Tbook 10S 专用硬件适配层(对标 03-nvidia 手工/差集混合层)。
+# WiFi/BT 实测为 Broadcom AP6212(BCM43430A1) SDIO, 非 Realtek。
+# apt 提供无线用户态栈 + 通用 brcm 固件(.bin/.clm_blob);
+# 板级原厂 nvram/silead 触摸/DSP 固件由 03d 注入脚本从 tbook-hw-overlay 手工加入。
+iw
+wpasupplicant
+rfkill
+wireless-regdb
+firmware-brcm80211

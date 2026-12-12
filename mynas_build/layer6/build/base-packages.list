@@ -29,6 +29,10 @@ parted
 live-boot
 live-config
 live-config-systemd
+# user-setup: live-config 的 Recommends(非 Depends), --no-install-recommends 会漏装。
+# 缺它则 0030-user-setup 钩子 exit 0 不创建 user, 而 getty-generator 仍生成
+# agetty --autologin user, 导致自动登录不存在用户=授权失败。必须进 base(base-only 也要能登录)。
+user-setup
 # --- locale/时区 ---
 locales
 tzdata

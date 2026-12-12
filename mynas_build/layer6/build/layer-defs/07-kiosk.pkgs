@@ -1,0 +1,6 @@
+# 07-kiosk: Tbook 10S HA 看板图形栈。仅最小 X kiosk (xorg/mesa 依赖 04 层)。
+# 无线联网栈与板级固件已拆到 08-tbook-hw 层。服务默认不自动启动, 登录后手动 start-kiosk。
+openbox
+xinit
+x11-xserver-utils
+chromium

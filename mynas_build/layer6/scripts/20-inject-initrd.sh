@@ -70,8 +70,12 @@ echo "[*] 注入 hooks"
 install_hook "$HOOKDIR/zz-layer-detect" zz-layer-detect live-premount
 PM="$W/root/scripts/live-premount/ORDER"
 grep -q 'conf/param.conf' "$PM" || echo '[ -e /conf/param.conf ] && . /conf/param.conf' >> "$PM"
-install_hook "$DPKG_MERGE" zz-dpkg-merge live-bottom
+# 顺序关键: install_hook 用 sed 1i 把新 hook 顶到 ORDER 首行, 故先装 depmod
+# 再装 dpkg-merge, 最终 ORDER = dpkg-merge(先) -> depmod(后)。
+# dpkg-merge 执行时 /root 已是 overlay union 根(可写 /root/var/lib/dpkg),
+# 紧随其后的 depmod 才能看到 /root/lib/modules(否则报"不存在, 跳过")。
 install_hook "$HOOKDIR/zz-depmod-layers" zz-depmod-layers live-bottom
+install_hook "$DPKG_MERGE" zz-dpkg-merge live-bottom
 
 # ---- 5. overlay MYNAS_LAYERS patch ----
 OV="$W/root/usr/lib/live/boot/9990-overlay.sh"

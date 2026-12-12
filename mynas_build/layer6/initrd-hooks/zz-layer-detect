@@ -19,6 +19,9 @@ map_name(){
     xorg|x) echo 04-x-org.squashfs ;;
     virt|qemu) echo 05-virt.squashfs ;;
     docker) echo 06-docker.squashfs ;;
+    hw|tbook) echo 08-tbook-hw.squashfs ;;
+    audio|sound) echo 09-audio.squashfs ;;
+    kiosk)  echo 07-kiosk.squashfs ;;
     *) echo "" ;;
   esac
 }
@@ -36,7 +39,7 @@ for w in $(cat /proc/cmdline 2>/dev/null); do
       spec="${w#layers=}"
       LOG "cmdline layers=$spec, 显式优先"
       if [ "$spec" = "all" ]; then
-        emit "01-base.squashfs 02-fs-module.squashfs 03-x-driver.squashfs 04-x-org.squashfs 05-virt.squashfs 06-docker.squashfs"
+        emit "01-base.squashfs 02-fs-module.squashfs 03-x-driver.squashfs 04-x-org.squashfs 05-virt.squashfs 06-docker.squashfs 07-kiosk.squashfs 08-tbook-hw.squashfs 09-audio.squashfs"
         return 0
       fi
       if [ "$spec" = "base" ] || [ "$spec" = "base-only" ]; then

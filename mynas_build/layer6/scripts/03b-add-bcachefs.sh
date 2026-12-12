@@ -4,7 +4,8 @@ set -euo pipefail
 ROOT6=/data/mynas_build/layer6
 SRC=/data/mynas_build/chroot
 OUT=$ROOT6/layers-src/02-fs-module
-KVER=6.18.66-rix
+KVER="${KVER:-$(ls -d /data/mynas_build/chroot/lib/modules/*/ 2>/dev/null | head -1 | xargs -r basename)}"
+[ -n "$KVER" ] || { echo "E: 无法从 chroot/lib/modules 发现 KVER"; exit 1; }
 DEB=$(ls $ROOT6/build/debs-fs/bcachefs-tools_*.deb | head -1)
 
 # 1) bcachefs.ko

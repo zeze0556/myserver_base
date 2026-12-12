@@ -11,9 +11,13 @@ SCRIPT_DIR=/data/mynas_build/tools/layered
 BINARY_DIR=/data/mynas_build/binary
 STAGE=$ROOT6/stage-iso
 DIST=$ROOT6/dist
-KVER=6.18.66-rix
+# KVER 以实际引导内核 binary/live/vmlinuz-<ver> 为唯一事实来源(可用环境变量 KVER 覆盖),
+# 使 ISO 文件名与 grub 菜单随内核升级自动跟随, 杜绝文件名版本与真实引导内核脱节。
+KVER="${KVER:-$(basename "$(ls "$BINARY_DIR"/live/vmlinuz-* 2>/dev/null | head -1)" | sed 's/^vmlinuz-//')}"
+[ -n "$KVER" ] || { echo "无法从 $BINARY_DIR/live/vmlinuz-* 提取内核版本"; exit 1; }
 VOLID=MYNAS_6LAYER
-IMAGE_NAME=mynas-6layer
+# 分层 ISO 命名规范: mynas-layert6-<kernel_ver>-amd64.hybrid.iso (sha256 随 $ISO 同名)
+IMAGE_NAME="mynas-layert6-${KVER}-amd64.hybrid"
 ISOHDPFX=/usr/lib/ISOLINUX/isohdpfx.bin
 DUAL_EFI=$SCRIPT_DIR/build-dual-efi-img.sh
 log(){ echo "[iso] $*"; }
@@ -55,23 +59,27 @@ anchor='source /boot/grub/config.cfg\n'
 block=f'''source /boot/grub/config.cfg
 
 menuentry "mynas 6layer - auto (default)" --hotkey=a {{
-\tlinux\t/live/vmlinuz-{kver} boot=live components toram console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram console=tty0 console=ttyS0,115200 pci=noaer pcie_aspm=off
 \tinitrd\t/live/initrd.img-{kver}
 }}
 menuentry "mynas 6layer - all layers" --hotkey=l {{
-\tlinux\t/live/vmlinuz-{kver} boot=live components toram layers=all console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram layers=all console=tty0 console=ttyS0,115200 pci=noaer pcie_aspm=off
 \tinitrd\t/live/initrd.img-{kver}
 }}
 menuentry "mynas 6layer - base only" --hotkey=b {{
-\tlinux\t/live/vmlinuz-{kver} boot=live components toram layers=base console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram layers=base console=tty0 console=ttyS0,115200 pci=noaer pcie_aspm=off
 \tinitrd\t/live/initrd.img-{kver}
 }}
 menuentry "mynas 6layer - desktop (fs+nvidia+xorg)" --hotkey=d {{
-\tlinux\t/live/vmlinuz-{kver} boot=live components toram layers=fs,nvidia,xorg console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram layers=fs,nvidia,xorg console=tty0 console=ttyS0,115200 pci=noaer pcie_aspm=off
 \tinitrd\t/live/initrd.img-{kver}
 }}
 menuentry "mynas 6layer - virt+docker" --hotkey=v {{
-\tlinux\t/live/vmlinuz-{kver} boot=live components toram layers=fs,virt,docker console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram layers=fs,virt,docker console=tty0 console=ttyS0,115200 pci=noaer pcie_aspm=off
+\tinitrd\t/live/initrd.img-{kver}
+}}
+menuentry "mynas 6layer - kiosk (Tbook 10S HA panel)" --hotkey=k {{
+\tlinux\t/live/vmlinuz-{kver} boot=live components persistence persistence-label=mynas nox11autologin toram layers=fs,xorg,hw,audio,kiosk console=tty0 pci=noaer pcie_aspm=off
 \tinitrd\t/live/initrd.img-{kver}
 }}
 '''
@@ -90,11 +98,13 @@ python3 - "$STAGE/isolinux/live.cfg" <<'PYEOF'
 import sys
 p=sys.argv[1]; s=open(p).read()
 ins=("label auto\n menu label mynas 6layer auto (default)\n linux /live/vmlinuz\n initrd /live/initrd.img\n"
-     " append boot=live components toram pci=noaer pcie_aspm=off\n\n"
+     " append boot=live components persistence persistence-label=mynas nox11autologin toram pci=noaer pcie_aspm=off\n\n"
      "label all\n menu label all layers\n linux /live/vmlinuz\n initrd /live/initrd.img\n"
-     " append boot=live components toram layers=all pci=noaer pcie_aspm=off\n\n"
+     " append boot=live components persistence persistence-label=mynas nox11autologin toram layers=all pci=noaer pcie_aspm=off\n\n"
      "label base\n menu label base only\n linux /live/vmlinuz\n initrd /live/initrd.img\n"
-     " append boot=live components toram layers=base pci=noaer pcie_aspm=off\n\n")
+     " append boot=live components persistence persistence-label=mynas nox11autologin toram layers=base pci=noaer pcie_aspm=off\n\n"
+     "label kiosk\n menu label kiosk (Tbook 10S HA panel)\n linux /live/vmlinuz\n initrd /live/initrd.img\n"
+     " append boot=live components persistence persistence-label=mynas nox11autologin toram layers=fs,xorg,hw,audio,kiosk pci=noaer pcie_aspm=off\n\n")
 open(p,"w").write(ins+s)
 PYEOF
 mkdir -p "$STAGE/boot/grub/fonts"
