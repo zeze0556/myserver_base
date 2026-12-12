@@ -1,0 +1,16 @@
+[Unit]
+Description=Volatile /var/log (eMMC wear protection)
+Documentation=man:tmpfs(5)
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target syslog.target
+After=systemd-remount-fs.service
+
+[Mount]
+What=tmpfs
+Where=/var/log
+Type=tmpfs
+Options=mode=0755,uid=0,gid=0,noatime,nosuid,nodev,size=64M
+
+[Install]
+WantedBy=local-fs.target
