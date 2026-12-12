@@ -1,0 +1,9 @@
+# 复制为 wifi.conf 并填入 WiFi 凭据。建议放 persistence 分区以跨重启保存：
+#   persistence 挂载后路径通常为 /run/live/persistence/.../tbook-hw/wifi.conf
+# toram 下直接改 /etc/tbook-hw/wifi.conf 重启失效（临时验证够用）
+SSID="YOUR_WIFI_NAME"
+PSK="YOUR_WIFI_PASSWORD"
+# 可选：regulatory domain（默认 CN）。原厂 nvram 为 ccode=ALL，需显式设置
+# 否则 phy 落到 country 99，扫描/信道受限。其他国家/地区按实际修改。
+# REGDOMAIN="CN"
+# WPA2-Enterprise 等高级场景可自建 wpa_supplicant.conf，本文件留空即可
