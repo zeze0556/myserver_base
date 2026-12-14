@@ -71,10 +71,10 @@ function init_bcachefs_tools_source() {
     rm -rf *
     git reset --hard
     git pull origin $TOOLS_VERSION
-    # 修复 debian cargo wrapper 与 -q 标志的冲突
-    # wrapper 注入 --verbose，而 -q 是 --quiet 的短标志，cargo 不允许同时使用
-    # patch 移除 -q，让 wrapper 统一控制输出级别
-    #patch -p1 < $CURDIR/fix_cargo_verbose_quiet_conflict.patch
+    # fix_cargo_verbose_quiet_conflict.patch 已废弃：上游 2026-12 重构移除了
+    # 带 -q 的 fs.o 规则；残余 `cargo run -q` 不在 wrapper 注入 --verbose 的
+    # 子命令清单（build/rustc/doc/test/bench/install/clean）内，无冲突。
+    # 相关修复见 build_tools() 中的 fix_rust/fix_debian_cargo_wrapper 补丁。
     cd ..
 }
 
@@ -285,8 +285,16 @@ function build_tools() {
     #. "/root/.cargo/env"
     rm -rf *
     git reset --hard
-    git apply ../fix_rust.patch
-    git apply ../fix_cargo_verbose_quiet_conflict.patch
+    # 上游 ae48136d0 (2026-12-10) 移除 debian/rules 的 prepare-debian 钩子（上游
+    # package-ci 用自定义 cargo shim 让 prepare-debian 变 no-op）。我们仍走发行版
+    # 真实 cargo wrapper（CARGO_HOME=debian/cargo_home 时强制要求 config.toml），
+    # 故由 fix_debian_cargo_wrapper.patch 恢复 override_dh_auto_configure 钩子，
+    # 在 debuild 上下文内生成指向 vendor/ 的 config.toml（rustflags 与
+    # dpkg-buildflags 一致）。fix_cargo_verbose_quiet_conflict.patch 已随上游
+    # 移除 fs.o 规则而过时（残余 cargo run -q 不走 wrapper 的 --verbose 注入），
+    # 不再应用。补丁应用失败必须中止构建（fail-closed），不得带病继续。
+    git apply ../fix_rust.patch || { echo "[错误] fix_rust.patch 应用失败，中止构建"; exit 1; }
+    git apply ../fix_debian_cargo_wrapper.patch || { echo "[错误] fix_debian_cargo_wrapper.patch 应用失败，中止构建"; exit 1; }
     # Vendor all dependencies, including the [patch.crates-io] git dependency
     # `fuser` (koverstreet/fuser, branch destroy-before-reply). The Debian cargo
     # wrapper's `prepare-debian vendor` only emits crates-io -> dh-cargo-registry
@@ -470,6 +478,7 @@ function copy_deb() {
     cp -rf $libc ../config/packages.chroot/
     cp -rf perf ../config/includes.chroot/sbin/
     cp -rf bcachefs-tools_*_amd64.deb ../config/packages.chroot/
+    cp -rf bcachefs-archive-keyring_*.deb ../config/packages.chroot/
     mkdir -p ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf bcachefs.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
     cp -rf it87.ko.zst ../config/includes.chroot/usr/lib/modules/${KERNELRELEASE}/updates/dkms/
