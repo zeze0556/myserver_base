@@ -295,6 +295,11 @@ function build_tools() {
     # 不再应用。补丁应用失败必须中止构建（fail-closed），不得带病继续。
     git apply ../fix_rust.patch || { echo "[错误] fix_rust.patch 应用失败，中止构建"; exit 1; }
     git apply ../fix_debian_cargo_wrapper.patch || { echo "[错误] fix_debian_cargo_wrapper.patch 应用失败，中止构建"; exit 1; }
+    # DKMS 阶段 dkms-install 内部二次 cargo vendor 必须走真实 cargo 缓存
+    # （/root/.cargo，无 crates-io->directory(vendor) source replacement），
+    # 否则报 bitfield-struct 缺失并裁剪 vendor（2026-12-15 根因）。
+    git apply ../fix_dkms_vendor.patch || { echo "[错误] fix_dkms_vendor.patch 应用失败，中止构建"; exit 1; }
+    export BCACHEFS_REAL_CARGO_HOME=/root/.cargo
     # Vendor all dependencies, including the [patch.crates-io] git dependency
     # `fuser` (koverstreet/fuser, branch destroy-before-reply). The Debian cargo
     # wrapper's `prepare-debian vendor` only emits crates-io -> dh-cargo-registry
@@ -313,7 +318,15 @@ function build_tools() {
     # (Defining vendored-sources separately would collide with dh-cargo-registry,
     # because cargo forbids two sources sharing the same vendor directory.)
     mkdir -p .cargo
-    cargo vendor > /tmp/cargo_vendor_cfg.txt 2>/dev/null
+    cargo vendor > /tmp/cargo_vendor_cfg.txt 2>"$CURDIR/cargo_vendor.stderr.log" \
+        || { echo "[错误] cargo vendor 失败，见 cargo_vendor.stderr.log，中止构建"; exit 1; }
+    # fail-closed 校验 vendor 完整性：install_dkms 阶段 src/fs(bcachefs-kernel)
+    # 依赖 bitfield-struct 等，vendor 缺 crate 会在 debuild 后期才暴露（2026-12-15
+    # 实测：部分失败仅 vendor 98/216 个仍带病继续，死于 dkms-install）。
+    for crate in bitfield-struct clap zeroize; do
+        ls -d vendor/$crate >/dev/null 2>&1 \
+            || { echo "[错误] cargo vendor 缺少关键 crate: $crate（vendor=$(ls vendor | wc -l)个），中止构建"; exit 1; }
+    done
     # Keep the COMPLETE upstream .cargo/config.toml and append only the vendor
     # [source] block. Since 599f613db (2026-10-30) upstream ships
     # [env] RUSTC_BOOTSTRAP="bcachefs_kernel": a crate-scoped bootstrap letting
@@ -340,6 +353,7 @@ EOF
     # usr/local/libexec/bcachefsck_all
     # 5. 执行编译构建
     echo "==> Building bcachefs-tools deb package..."
+    sed -i "s/debuild -us -uc -nc -b -i -I/debuild -d -us -uc -nc -b -i -I/" Makefile
     make CARGO_BUILD_TARGET=x86_64-unknown-linux-gnu deb
 
     # Extract DKMS source from the .deb — make deb stages it in debian/tmp/ then

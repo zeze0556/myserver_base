@@ -1,0 +1,35 @@
+diff --git a/dkms/install.rs b/dkms/install.rs
+index 62e672242..888014e04 100644
+--- a/dkms/install.rs
++++ b/dkms/install.rs
+@@ -185,8 +185,28 @@ fn vendor(top: &Path, src: &Path) -> Result<()> {
+     if dir.exists() {
+         ctx(fs::remove_dir_all(&dir), || format!("removing {}", dir.display()))?;
+     }
+-    let out = cargo(top, &["vendor".as_ref(), "--respect-source-config".as_ref(),
+-                           "--manifest-path".as_ref(), manifest.as_os_str(), dir.as_os_str()])?;
++    // Custom offline build: run vendor from the staged src/fs dir with the real
++    // cargo home. Running from the project top inherits .cargo/config.toml
++    // (crates-io -> directory vendor/); cargo vendor then treats that directory
++    // source as mutable and prunes it while resolving this staged workspace,
++    // failing on crates like bitfield-struct (2026-12-15). The real cargo home
++    // has no source replacement, so --offline resolves from registry/git caches.
++    // (--locked fails here: install.rs regenerates the staged lockfile, which cargo
++    // then wants to update; --offline permits that update using cached crates only.)
++    // Hardcode the fallback path: debuild sanitizes env vars, so an env-var-only
++    // opt-in is unreliable (BCACHEFS_REAL_CARGO_HOME from debian/rules is optional).
++    let home = std::env::var("BCACHEFS_REAL_CARGO_HOME")
++        .unwrap_or_else(|_| "/root/.cargo".to_string());
++    let out = ctx(Command::new("/usr/bin/cargo")
++                    .current_dir(src)
++                    .env("CARGO_HOME", &home)
++                    .args(["vendor", "--offline", "--manifest-path", "Cargo.toml", "cargo-vendor"])
++                    .output(),
++                || "running cargo vendor from staged src/fs".to_string())?;
++    if !out.status.success() {
++        return Err(format!("cargo vendor: {}", String::from_utf8_lossy(&out.stderr).trim()));
++    }
++    let out = out.stdout;
+     let mut config: DocumentMut = String::from_utf8(out).map_err(|e| format!("cargo vendor's output: {e}"))?
+         .parse().map_err(|e| format!("cargo vendor's source config: {e}"))?;
+     config["source"].as_table_mut().ok_or("cargo vendor's source config: no [source]")?

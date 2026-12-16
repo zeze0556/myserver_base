@@ -1,8 +1,8 @@
 diff --git a/debian/rules b/debian/rules
-index 2b1e7089f..ffa666578 100755
+index 0ab4adbcc..8635d9498 100755
 --- a/debian/rules
 +++ b/debian/rules
-@@ -22,6 +22,11 @@ export DEB_HOST_GNU_TYPE
+@@ -22,6 +22,12 @@ export DEB_HOST_GNU_TYPE
  
  export PATH := /usr/share/cargo/bin:$(PATH)
  export CARGO_HOME = $(CURDIR)/debian/cargo_home
@@ -11,10 +11,11 @@ index 2b1e7089f..ffa666578 100755
 +# 必须指向真实工具链 rustc：Debian /usr/bin/cargo 运行 `rustc -vV` 时
 +# 与 rustup shim 不兼容（报 no default configured）；真实二进制正常。
 +export RUSTC = /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc
++export BCACHEFS_REAL_CARGO_HOME = /root/.cargo
  export DEB_CARGO_CRATE = bcachefs-tools_$(DEB_VERSION_UPSTREAM)
  
  export PKG_CONFIG = ${DEB_HOST_MULTIARCH}-pkg-config
-@@ -67,3 +78,7 @@ ifneq ($(DEB_BUILD_GNU_TYPE),$(DEB_HOST_GNU_TYPE))
+@@ -83,3 +83,14 @@ ifneq ($(DEB_BUILD_GNU_TYPE),$(DEB_HOST_GNU_TYPE))
  execute_before_dh_install:
  	sed -i '/bash-completion/d' debian/bcachefs-tools.install
  endif
@@ -22,3 +23,10 @@ index 2b1e7089f..ffa666578 100755
 +override_dh_auto_configure:
 +	/usr/share/cargo/bin/cargo prepare-debian vendor
 +	dh_auto_configure
++
++# debuild -nc 模式 dh 跳过 configure/build 阶段，但 dh_auto_install 内 make install
++# 会触发 Makefile `bcachefs: force` -> cargo build，wrapper 要求 config.toml
++# 存在，缺失即 ValueError 中止（2026-12-15 实测）。幂等重跑保证就绪。
++override_dh_auto_install:
++	/usr/share/cargo/bin/cargo prepare-debian vendor
++	dh_auto_install
