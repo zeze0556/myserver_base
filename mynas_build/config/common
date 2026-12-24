@@ -55,7 +55,7 @@ LB_MODE="debian"
 LB_SYSTEM="live"
 
 # Set base name of the image
-LB_IMAGE_NAME="mynas-6.18.67"
+LB_IMAGE_NAME="mynas-6.18.71"
 
 # Set options to use with apt
 APT_OPTIONS="--yes --no-install-recommends --no-install-suggests"
