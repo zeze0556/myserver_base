@@ -1,0 +1,1 @@
+import"./vendor-DSh2aH_9.js";import"./BaseDialog-BlCELmJi.js";import{t as e}from"./useDialog-cgAFx3en.js";export{e as confirm};

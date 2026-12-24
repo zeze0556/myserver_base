@@ -1,0 +1,1 @@
+import{Hr as e,Vr as t}from"./monaco-editor-DiRFFw6U.js";export{t as conf,e as language};
