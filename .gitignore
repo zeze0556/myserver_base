@@ -18,3 +18,6 @@ mynas_build/mynas-*
 mynas_build/binary.*
 mynas_build/chroot.*
 *.log
+
+mynas_build/kernel/bcachefs/
+mynas_build/kernel/tools/

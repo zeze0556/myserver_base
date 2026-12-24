@@ -1,6 +1,8 @@
 #!/bin/sh
 set -e
 
-echo root:root | chpasswd
+# 不在公开仓库硬编码默认口令；构建时通过 MYNAS_INIT_ROOT_PASSWORD 注入。
+ROOT_INIT_PASS="${MYNAS_INIT_ROOT_PASSWORD:-mynas-change-me}"
+echo "root:${ROOT_INIT_PASS}" | chpasswd
 
 echo "end-----------"

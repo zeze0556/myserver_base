@@ -1,6 +1,6 @@
 FROM debian:13
 
-MAINTAINER "--==RIX==--" <zeze0556.duckdns.org@gmail.com>
+MAINTAINER "--==RIX==--"
 
 ENV TZ=Asia/Shanghai
 ENV DEBIAN_FRONTEND=noninteractive

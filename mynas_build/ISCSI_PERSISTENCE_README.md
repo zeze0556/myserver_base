@@ -79,7 +79,7 @@ iscsi-persistence-port=<port>                 # 默认 3260
 ```ipxe
 #!ipxe
 set base ${base}
-set initiator-iqn iqn.2024-01.com.nas:d1581:d1581
+set initiator-iqn iqn.YYYY-MM.com.example:target0:d1581
 kernel ${base}/live/vmlinuz \
     fetch=${base}/live/filesystem.squashfs boot=live components \
     persistence persistence-label=mynas \
@@ -87,7 +87,7 @@ kernel ${base}/live/vmlinuz \
     iscsi-persistence=on \
     console=tty0 console=ttyS0,115200n8
 initrd ${base}/live/initrd.img
-sanhook iscsi:192.168.2.228::::iqn.2024-01.com.nas:d1581
+sanhook iscsi:<ISCSI_PORTAL_IP>::::iqn.YYYY-MM.com.example:target0
 boot
 ```
 
@@ -101,9 +101,9 @@ boot
 - 若 iBFT 读不到（UEFI 常见），改用显式模式：
   ```
   iscsi-persistence=explicit \
-  iscsi-persistence-target=iqn.2024-01.com.nas:d1581 \
-  iscsi-persistence-initiator=iqn.2024-01.com.nas:d1581:d1581 \
-  iscsi-persistence-portal=192.168.2.228
+  iscsi-persistence-target=iqn.YYYY-MM.com.example:target0 \
+  iscsi-persistence-initiator=iqn.YYYY-MM.com.example:target0:d1581 \
+  iscsi-persistence-portal=<ISCSI_PORTAL_IP>
   ```
 
 ## 5. 为什么不会影响其它开关
