@@ -7,7 +7,11 @@ import os, pty, select, sys, time, subprocess, tempfile
 
 ISO = sys.argv[1]
 TIMEOUT = int(sys.argv[2]) if len(sys.argv) > 2 else 300
+# trixie 起 ovmf 包只有 64 位固件, 自动检测回退
+import os
 OVMF = "/usr/share/OVMF/OVMF32_CODE_4M.fd"
+if not os.path.exists(OVMF):
+    OVMF = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 
 mnt = tempfile.mkdtemp()
 subprocess.run(["mount", "-o", "loop,ro", ISO, mnt], check=True,

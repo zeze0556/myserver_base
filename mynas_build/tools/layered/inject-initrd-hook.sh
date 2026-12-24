@@ -11,7 +11,7 @@
 #     当作额外段解包, hook 静默不执行。
 #
 # 正确做法(本脚本): 只解包-注入-重压缩【主段】, microcode 段字节不动。
-#   1. 定位第一个 TRAILER!!! 后的 512 对齐边界 = 主段起点
+#   1. 探测段边界: 解析首个未压缩 cpio 段到 TRAILER 真实结束, 向后探测压缩流(带解压验证)
 #   2. 主段按 magic 识别压缩格式(zstd/gzip/xz/lz4/bzip2)并解压为 cpio
 #   3. cpio -idm 解包(单段内硬链接完整保留)
 #   4. 注入 hook 到 scripts/live-bottom/ + 写 ORDER
@@ -38,24 +38,81 @@ trap 'rm -rf "$W"' EXIT
 
 # ---- 1. 探测段边界与主段压缩格式(用 python3 读 magic, 比手工偏移可靠) ----
 read -r BOUND COMP < <(python3 - "$SRC" <<'PYEOF'
-import sys, math
-data=open(sys.argv[1],'rb').read()
-t=data.find(b'TRAILER!!!')
-if t<0:
+import sys, subprocess, zlib
+
+data = open(sys.argv[1], 'rb').read()
+
+t = data.find(b'TRAILER!!!')
+if t < 0:
     sys.exit("未找到 cpio TRAILER, 非标准 newc initrd")
-# TRAILER 头 110 字节 + 名 "TRAILER!!!\0" 11 字节, 名按 4 对齐, 段按 512 对齐
-end=t+110+11
-end+=(4-(end%4))%4
-bound=math.ceil(end/512)*512
-magic_map=[(b'\x28\xb5\x2f\xfd','zstd'),(b'\x1f\x8b','gzip'),(b'\xfd7zXZ\x00','xz'),
-           (b'\x02\x21\x4c\x18','lz4'),(b'BZh','bzip2'),
-           (b'\x04\x22\x4d\x18','lz4'),(b'070701','none')]
-comp=None
-for m,n in magic_map:
-    if data[bound:bound+len(m)]==m: comp=n; break
-if comp is None:
-    sys.exit(f"主段偏移 {bound} 处 magic 无法识别: {data[bound:bound+8].hex()}")
-print(bound, comp)
+
+# TRAILER 条目结束: t 是 "TRAILER!!!" 名字起点(条目头在 t-110), 名字含 NUL 共 11 字节, 再 4 对齐
+end = t + len(b'TRAILER!!!') + 1
+end += (4 - (end % 4)) % 4
+
+MAGICS = [(b'\x28\xb5\x2f\xfd', 'zstd'), (b'\x1f\x8b', 'gzip'),
+          (b'\xfd7zXZ\x00', 'xz'), (b'\x02\x21\x4c\x18', 'lz4'),
+          (b'\x04\x22\x4d\x18', 'lz4'), (b'BZh', 'bzip2')]
+NEWC = (b'070701', b'070702')
+
+
+def verify(p, comp):
+    """解压验证: 输出必须以 newc magic 开头(部分输出也算, 压缩流可能大于探测窗口)。"""
+    buf = data[p:p + (1 << 20)]  # 探测窗口 1MB
+    if not buf:
+        return False
+    try:
+        if comp == 'zstd':
+            r = subprocess.run(['zstd', '-d', '-q', '-c'], input=buf,
+                               capture_output=True, timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp == 'gzip':
+            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            return d.decompress(buf)[:6] in NEWC
+        if comp == 'xz':
+            r = subprocess.run(['xz', '-dc', '-q'], input=buf,
+                               capture_output=True, timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp == 'lz4':
+            r = subprocess.run(['lz4', '-dc', '-q'], input=buf,
+                               capture_output=True, timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp == 'bzip2':
+            r = subprocess.run(['bzip2', '-dc', '-q'], input=buf,
+                               capture_output=True, timeout=30)
+            return r.stdout[:6] in NEWC
+    except Exception:
+        return False
+    return False
+
+
+# 收集段结束后的压缩流候选(find 批量, C 实现快; 压缩流内部随机字节也可能命中 magic, 交给 verify 过滤)
+cands = []
+for m, n in MAGICS:
+    pos = end
+    while True:
+        i = data.find(m, pos)
+        if i < 0:
+            break
+        cands.append((i, n))
+        pos = i + 1
+
+# 512 对齐优先, 再按偏移升序(首个通过验证者即主段)
+cands.sort(key=lambda x: (0 if x[0] % 512 == 0 else 1, x[0]))
+
+for p, n in cands:
+    if verify(p, n):
+        print(p, n)
+        sys.exit(0)
+
+# 无压缩流: 回退未压缩单段(COMPRESS=none), 段结束后的 070701 即主段
+p = data.find(b'070701', end)
+if p >= 0 and p % 4 == 0:
+    print(p, 'none')
+    sys.exit(0)
+
+sys.exit(f"TRAILER 段结束(end={end}, 0x{end:x})后未找到可验证主段: "
+         f"共 {len(cands)} 个压缩候选全部解压验证失败")
 PYEOF
 )
 echo "[inject] 段边界=$BOUND 主段压缩=$COMP"

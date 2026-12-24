@@ -7,7 +7,10 @@
 set -euo pipefail
 ISO="${1:?iso 路径}"
 PROFILE="${2:-auto}"
+# trixie 起 ovmf 包只提供 64 位固件 OVMF_CODE_4M.fd(32 位 OVMF32_CODE_4M.fd 已移除), 自动检测回退
 OVMF=/usr/share/OVMF/OVMF32_CODE_4M.fd
+[ -f "$OVMF" ] || OVMF=/usr/share/OVMF/OVMF_CODE_4M.fd
+[ -f "$OVMF" ] || { echo "OVMF 固件缺失"; exit 1; }
 OUT=/data/mynas_build/layer6/logs/verify-$$
 mkdir -p "$OUT"
 SERIAL="$OUT/serial.log"

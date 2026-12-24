@@ -16,24 +16,55 @@ SRC="${1:?源initrd}"; DST="${2:?输出initrd}"
 command -v cpio zstd >/dev/null || { echo "缺 cpio/zstd"; exit 1; }
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 
-# ---- 1. 段边界 + 主段压缩格式(与 inject-initrd-hook.sh 完全一致的 ceil 算法) ----
+# ---- 1. 段边界 + 主段压缩格式(通用探测: 不依赖 TRAILER 后 512 对齐, 带解压验证) ----
 read -r BOUND COMP < <(python3 - "$SRC" <<'PYEOF'
-import sys, math
+import sys, subprocess, zlib
 data=open(sys.argv[1],'rb').read()
 t=data.find(b'TRAILER!!!')
 if t<0: sys.exit("未找到 cpio TRAILER, 非标准 newc initrd")
-end=t+110+11                      # cpio 头 110 + 名 "TRAILER!!!\0" 11
-end+=(4-(end%4))%4               # 名按 4 对齐
-bound=math.ceil(end/512)*512     # 段按 512 对齐
-magic_map=[(b'\x28\xb5\x2f\xfd','zstd'),(b'\x1f\x8b','gzip'),(b'\xfd7zXZ\x00','xz'),
-           (b'\x02\x21\x4c\x18','lz4'),(b'BZh','bzip2'),
-           (b'\x04\x22\x4d\x18','lz4'),(b'070701','none')]
-comp=None
-for m,n in magic_map:
-    if data[bound:bound+len(m)]==m: comp=n; break
-if comp is None:
-    sys.exit(f"主段偏移 {bound} 处 magic 无法识别: {data[bound:bound+8].hex()}")
-print(bound, comp)
+# t 是 "TRAILER!!!" 名字起点(条目头在 t-110), 名字含 NUL 共 11 字节, 再 4 对齐
+end=t+len(b'TRAILER!!!')+1
+end+=(4-(end%4))%4
+MAGICS=[(b'\x28\xb5\x2f\xfd','zstd'),(b'\x1f\x8b','gzip'),(b'\xfd7zXZ\x00','xz'),
+        (b'\x02\x21\x4c\x18','lz4'),(b'\x04\x22\x4d\x18','lz4'),(b'BZh','bzip2')]
+NEWC=(b'070701',b'070702')
+def verify(p,comp):
+    buf=data[p:p+(1<<20)]
+    if not buf: return False
+    try:
+        if comp=='zstd':
+            r=subprocess.run(['zstd','-d','-q','-c'],input=buf,capture_output=True,timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp=='gzip':
+            d=zlib.decompressobj(16+zlib.MAX_WBITS)
+            return d.decompress(buf)[:6] in NEWC
+        if comp=='xz':
+            r=subprocess.run(['xz','-dc','-q'],input=buf,capture_output=True,timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp=='lz4':
+            r=subprocess.run(['lz4','-dc','-q'],input=buf,capture_output=True,timeout=30)
+            return r.stdout[:6] in NEWC
+        if comp=='bzip2':
+            r=subprocess.run(['bzip2','-dc','-q'],input=buf,capture_output=True,timeout=30)
+            return r.stdout[:6] in NEWC
+    except Exception:
+        return False
+    return False
+cands=[]
+for m,n in MAGICS:
+    pos=end
+    while True:
+        i=data.find(m,pos)
+        if i<0: break
+        cands.append((i,n)); pos=i+1
+cands.sort(key=lambda x:(0 if x[0]%512==0 else 1,x[0]))
+for p,n in cands:
+    if verify(p,n):
+        print(p,n); sys.exit(0)
+p=data.find(b'070701',end)
+if p>=0 and p%4==0:
+    print(p,'none'); sys.exit(0)
+sys.exit(f"TRAILER 段结束(end={end})后未找到可验证主段")
 PYEOF
 )
 echo "[*] 段边界=$BOUND 主段压缩=$COMP"
@@ -46,6 +77,8 @@ case "$COMP" in
   zstd) zstd -d -q -f "$W/02-main.comp" -o "$W/main.cpio";;
   gzip) gzip -dc "$W/02-main.comp" > "$W/main.cpio";;
   xz) xz -dc "$W/02-main.comp" > "$W/main.cpio";;
+  lz4) lz4 -dc "$W/02-main.comp" > "$W/main.cpio";;
+  bzip2) bzip2 -dc "$W/02-main.comp" > "$W/main.cpio";;
   none) cp "$W/02-main.comp" "$W/main.cpio";;
   *) echo "不支持压缩 $COMP"; exit 1;;
 esac
@@ -89,6 +122,8 @@ case "$COMP" in
   zstd) zstd -q -19 -f "$W/main-new.cpio" -o "$W/main-new.comp";;
   gzip) gzip -9 -c "$W/main-new.cpio" > "$W/main-new.comp";;
   xz) xz -C crc32 -c "$W/main-new.cpio" > "$W/main-new.comp";;
+  lz4) lz4 -q -9 -c "$W/main-new.cpio" > "$W/main-new.comp";;
+  bzip2) bzip2 -9 -c "$W/main-new.cpio" > "$W/main-new.comp";;
   none) cp "$W/main-new.cpio" "$W/main-new.comp";;
 esac
 cat "$W/01-microcode.cpio" "$W/main-new.comp" > "$DST"
